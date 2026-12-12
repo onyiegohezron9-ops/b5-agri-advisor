@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>B5 Agri Advisory Station</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+  <!-- classic script: registers components before the scene initialises -->
+  <script src="./src/components.js"></script>
+  <script type="module" src="./src/main.js"></script>
+  <style>
+    #ui { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; padding: 10px; background: rgba(11,29,23,.92); font-family: system-ui, sans-serif; }
+    #row { display: flex; gap: 8px; }
+    #q { flex: 1; padding: 10px; border-radius: 8px; border: 1px solid #2d6a4f; background: #10261d; color: #e8fff0; font-size: 15px; }
+    button { padding: 8px 12px; border: 0; border-radius: 8px; background: #2d6a4f; color: #fff; cursor: pointer; }
+    #presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    #presets button { background: #1b4332; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <a-scene advisor-bridge background="color: #0e1a14">
+    <a-light type="ambient" color="#cfe8d8" intensity="0.8"></a-light>
+    <a-light type="directional" position="1 4 2" intensity="0.8"></a-light>
+    <a-plane rotation="-90 0 0" width="24" height="24" color="#1c2b22"></a-plane>
+
+    <!-- 3D crop specimen: rebuilt from NLP/inference output -->
+    <a-entity id="specimen" crop-specimen position="0 0 -2"></a-entity>
+
+    <!-- alert beacon between the plant and the board: grey = none, yellow = low, amber = medium, red = high -->
+    <a-sphere id="beacon" radius="0.22" position="0 2.75 -2" color="#9e9e9e"></a-sphere>
+    <a-text value="ALERT LEVEL" align="center" position="0 3.1 -2" width="2.4" color="#9ccfae"></a-text>
+
+    <!-- floating XAI panels: w/h = size, wrap = characters per line (lower wrap = bigger text) -->
+    <a-entity id="p-nlp" text-panel="title: NLP PIPELINE - TOKENS AND NER; body: Waiting for input...; w: 3.8; h: 3.6; wrap: 34" position="-4.3 2.6 -2.4" rotation="0 30 0"></a-entity>
+    <a-entity id="p-trace" text-panel="title: INFERENCE TRACE - FIRED RULES; body: Waiting for input...; w: 3.8; h: 3.6; wrap: 34" position="4.3 2.6 -2.4" rotation="0 -30 0"></a-entity>
+    <!-- board sits high enough (bottom edge y=3.2) that the plant never blocks it -->
+    <a-entity id="p-board" text-panel="title: DIAGNOSIS AND TREATMENT BOARD; body: Waiting for input...; w: 4.8; h: 3.0; wrap: 46" position="0 4.7 -3.8"></a-entity>
+    <a-entity id="p-input" text-panel="title: INPUT CONSOLE; body: > (type below); w: 3.6; h: 1.0; wrap: 34" position="0 0.5 0.9" rotation="-55 0 0"></a-entity>
+
+    <a-entity camera="fov: 80" look-controls wasd-controls position="0 2.2 3.8"></a-entity>
+  </a-scene>
+
+  <div id="ui">
+    <div id="row">
+      <input id="q" placeholder="Describe the crop problem in English, Kiswahili or Sheng..." autocomplete="off">
+      <button id="go">Analyze</button>
+    </div>
+    <div id="presets"></div>
+  </div>
+</body>
+</html>

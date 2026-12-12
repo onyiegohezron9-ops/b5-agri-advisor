@@ -1,0 +1,86 @@
+{
+  "_note": "Starter lexicon for B5. Validate Kiswahili/Sheng terms with KALRO extension material and native speakers before the viva.",
+
+  "crops": {
+    "maize":  ["maize", "corn", "mahindi", "muhindi"],
+    "coffee": ["coffee", "kahawa", "mikahawa", "mkahawa"],
+    "potato": ["potato", "potatoes", "viazi", "kiazi", "mbatata"],
+    "beans":  ["bean", "beans", "maharagwe", "harage", "haragwe"],
+    "rice":   ["rice", "paddy", "mpunga", "mchele"],
+    "tomato": ["tomato", "tomatoes", "nyanya"],
+    "mango":  ["mango", "mangoes", "embe", "maembe"],
+    "avocado":["avocado", "avocados", "parachichi", "maparachichi"],
+    "banana": ["banana", "bananas", "ndizi", "mgomba", "migomba"],
+    "citrus": ["orange", "oranges", "citrus", "lemon", "chungwa", "machungwa", "limau"],
+    "passion_fruit": ["passion", "passion fruit", "pasheni", "pasheni"],
+    "papaya": ["papaya", "pawpaw", "papai", "mapapai"]
+  },
+
+  "crop_groups": {
+    "cereals":    ["maize", "rice"],
+    "legumes":    ["beans"],
+    "vegetables": ["tomato", "potato"],
+    "cash_crops": ["coffee"],
+    "fruits":     ["mango", "avocado", "banana", "citrus", "passion_fruit", "papaya"]
+  },
+
+  "parts": {
+    "leaf":  ["leaf", "leaves", "jani", "majani"],
+    "stem":  ["stem", "stalk", "shina", "mashina"],
+    "root":  ["root", "roots", "mizizi", "mzizi"],
+    "berry": ["berry", "berries", "cherry", "cherries", "buni"],
+    "fruit": ["fruit", "fruits", "tunda", "matunda"],
+    "pod":   ["pod", "pods", "ganda", "maganda"],
+    "grain": ["grain", "grains", "kernel", "kernels", "punje", "nafaka"],
+    "flower":["flower", "flowers", "blossom", "ua", "maua"],
+    "tuber": ["tuber", "tubers", "viazi"],
+    "whorl": ["whorl", "funnel", "kilele", "moyo"],
+    "cob":   ["cob", "cobs", "gunzi", "magunzi", "suke"]
+  },
+
+  "symptoms": {
+    "leaf_yellowing":     { "label": "Leaf yellowing",            "en": ["yellow", "yellowing", "yellowish"], "sw": ["njano", "manjano", "kuwa njano", "kuwa manjano"], "sheng": [] },
+    "leaf_holes":         { "label": "Ragged holes in leaves",    "en": ["holes", "ragged", "chewed", "eaten"], "sw": ["mashimo", "shimo", "kuliwa", "yameliwa"], "sheng": [] },
+    "leaf_spots_dark":    { "label": "Dark spots on leaves",      "en": ["spots", "dark spots", "lesions", "blotches"], "sw": ["madoa", "doa", "madoa meusi"], "sheng": [] },
+    "leaf_wilting":       { "label": "Wilting",                   "en": ["wilt", "wilting", "wilted", "drooping"], "sw": ["kunyauka", "yananyauka", "kunyauka", "zimenyauka"], "sheng": [] },
+    "leaf_drying_edges":  { "label": "Drying/necrotic edges",     "en": ["drying", "dry edges", "scorched", "burnt"], "sw": ["kukauka", "yanakauka", "kuungua", "yameungua"], "sheng": [] },
+    "plant_stunting":     { "label": "Stunted growth",            "en": ["stunted", "stunting", "not growing", "small"], "sw": ["kudumaa", "imedumaa", "haikui", "haikui vizuri"], "sheng": [] },
+    "dead_heart":         { "label": "Dead heart (central leaf dies)", "en": ["dead heart", "central leaf dead"], "sw": ["moyo umekufa", "kilele kimekauka"], "sheng": [] },
+    "larvae_present":     { "label": "Larvae/caterpillars seen",  "en": ["larvae", "caterpillar", "caterpillars", "worms", "armyworm", "insects", "pests"], "sw": ["viwavi", "kiwavi", "viwavi jeshi", "wadudu", "vidudu", "mdudu"], "sheng": ["madudu", "dudu", "minyoo"] },
+    "frass_present":      { "label": "Frass/droppings in whorl",  "en": ["frass", "droppings", "sawdust-like"], "sw": ["kinyesi cha wadudu", "vumbi la wadudu", "machafu"], "sheng": [] },
+    "stem_rot":           { "label": "Stem/root rot",             "en": ["rot", "rotting", "rotten", "decay"], "sw": ["kuoza", "inaoza", "imeoza", "zimeoza"], "sheng": ["imeharibika"] },
+    "tuber_rot":          { "label": "Tuber rot",                 "en": ["tuber rot", "rotten tubers", "rotting potatoes"], "sw": ["viazi vinaoza", "viazi vimeoza"], "sheng": [] },
+    "berry_spots_dark":   { "label": "Dark sunken spots on berries", "en": ["dark berries", "black berries", "sunken spots"], "sw": ["matunda meusi", "madoa kwenye matunda", "buni nyeusi"], "sheng": [] },
+    "berry_drop":         { "label": "Premature berry drop",      "en": ["berry drop", "falling berries", "dropping"], "sw": ["kuanguka", "yanaanguka", "matunda kuanguka"], "sheng": [] },
+    "white_mold":         { "label": "White mold underside",      "en": ["white mold", "white fuzz", "mildew", "mould"], "sw": ["ukungu", "ukungu mweupe", "ukungu mweupe chini"], "sheng": [] },
+    "water_soaked":       { "label": "Water-soaked lesions",      "en": ["water soaked", "watery", "soggy"], "sw": ["majimaji", "ina maji", "imelowa"], "sheng": [] },
+    "leaf_streaking":     { "label": "Mottling/streaking",        "en": ["streaks", "streaking", "mottled", "mosaic", "stripes"], "sw": ["michirizi", "mistari", "madoa madoa"], "sheng": [] },
+    "cob_damage":         { "label": "Damaged cob/kernels",       "en": ["damaged cob", "eaten cob", "cob rot"], "sw": ["gunzi limeharibika", "mahindi yameliwa"], "sheng": [] },
+    "whorl_damage":       { "label": "Whorl/funnel damage",       "en": ["whorl damage", "funnel eaten"], "sw": ["kilele kimeliwa", "moyo umeliwa"], "sheng": [] },
+    "plant_death":        { "label": "Plant dying/death",         "en": ["dying", "dead", "death"], "sw": ["kufa", "inakufa", "zimekufa", "imekufa"], "sheng": [] },
+    "rapid_spread":       { "label": "Spreads fast across field", "en": ["spreading", "spreads fast", "whole farm"], "sw": ["inaenea", "inasambaa", "shamba lote"], "sheng": [] }
+  },
+
+  "modifiers": {
+    "intensifiers": { "very": 1.3, "sana": 1.3, "kabisa": 1.4, "extremely": 1.5, "mno": 1.3, "wengi": 1.2 },
+    "negators":     ["no", "not", "without", "hakuna", "hamna", "si", "hapana", "sio", "haina"]
+  },
+
+  "stopwords": {
+    "en": ["the", "a", "an", "is", "are", "my", "on", "in", "of", "and", "with", "have", "has"],
+    "sw": ["ya", "na", "kwa", "wa", "za", "la", "ni", "katika", "yangu", "yetu", "ina", "yana", "zina", "pia", "kuwa", "yanakuwa", "inakuwa", "zinakuwa", "ndani"],
+    "sheng": ["bro", "mze", "msee", "buda"]
+  },
+
+  "part_bindings": [
+    { "symptom": "leaf_spots_dark", "parts": ["berry", "fruit"], "emit": "berry_spots_dark", "replace": true }
+  ],
+
+  "swahili_morphology": {
+    "subject_prefixes": ["ni", "u", "a", "tu", "m", "wa", "i", "li", "ya", "ki", "vi", "zi", "u", "ku", "pa"],
+    "tense_markers":    ["na", "me", "li", "ta", "ki", "hu"],
+    "negation_prefixes": ["ha", "hi", "si"],
+    "noun_class_prefixes": ["m", "wa", "mi", "ma", "ki", "vi", "u"],
+    "suffixes": ["ia", "ea", "ika", "eka", "ana", "ishwa"]
+  }
+}

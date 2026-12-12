@@ -1,0 +1,85 @@
+{
+  "_note": "Starter KB for B5. Verify all agronomic facts and product advice against KALRO / KEPHIS / PCPB sources before submission.",
+
+  "meta": {
+    "cf_combination": "parallel rules for the same diagnosis: CFnew = CF1 + CF2 * (1 - CF1) (both positive)",
+    "rule_cf_formula": "contribution = rule.cf * min(cf of matched facts)",
+    "conflict_resolution": ["safety_first", "specificity", "highest_cf", "priority"],
+    "confidence_threshold": 0.45,
+    "tiers": {
+      "1": ["maize", "coffee", "potato"],
+      "2": ["tomato", "beans"],
+      "3": ["rice", "mango", "avocado", "banana", "citrus", "passion_fruit", "papaya"]
+    }
+  },
+
+  "diagnoses": {
+    "fall_armyworm": {
+      "name": "Fall Armyworm", "crop": "maize", "chemical": true,
+      "advice": ["Scout early morning or evening, focus on the whorl", "Hand-pick larvae on small plots", "Use neem or Bt biopesticide on young larvae", "If a chemical is needed, use only a PCPB-registered product at label rate"]
+    },
+    "mln": {
+      "name": "Maize Lethal Necrosis", "crop": "maize", "chemical": false,
+      "advice": ["Uproot and destroy infected plants", "Use certified seed", "Rotate with a non-cereal crop", "Control insect vectors such as thrips"]
+    },
+    "cbd": {
+      "name": "Coffee Berry Disease", "crop": "coffee", "chemical": true,
+      "advice": ["Remove and destroy infected berries", "Prune for airflow", "Use a PCPB-registered fungicide on schedule", "Consider resistant varieties (e.g. Ruiru 11, Batian)"]
+    },
+    "late_blight": {
+      "name": "Late Blight", "crop": "potato/tomato", "chemical": true,
+      "advice": ["Remove infected foliage", "Use certified seed and resistant varieties", "Use a PCPB-registered fungicide per label", "Rotate crops and destroy volunteer plants"]
+    },
+    "bacterial_wilt": {
+      "name": "Bacterial Wilt", "crop": "potato/tomato", "chemical": false,
+      "advice": ["Uproot and destroy infected plants", "Do not move soil or water from infected plots", "Rotate with non-host crops for several seasons"]
+    },
+    "bean_leaf_spot": {
+      "name": "Bean leaf spot (fungal/bacterial, unconfirmed)", "crop": "beans", "chemical": false,
+      "advice": ["Use clean seed and rotate crops", "Remove crop debris", "Confirm with an extension officer"]
+    },
+    "bean_pest_damage": {
+      "name": "Bean pest damage (unconfirmed)", "crop": "beans", "chemical": false,
+      "advice": ["Identify the pest before treating", "Hand-pick where practical", "Confirm with an extension officer"]
+    }
+  },
+
+  "rules": [
+    { "id": "R01", "if": ["crop:maize", "leaf_holes", "larvae_present"], "then": { "diagnosis": "fall_armyworm", "cf": 0.80 }, "priority": 5, "explain": "Ragged leaf holes plus larvae on maize strongly suggest Fall Armyworm." },
+    { "id": "R02", "if": ["crop:maize", "frass_present", "whorl_damage"], "then": { "diagnosis": "fall_armyworm", "cf": 0.85 }, "priority": 6, "explain": "Frass inside a damaged whorl is a classic Fall Armyworm sign." },
+    { "id": "R03", "if": ["crop:maize", "leaf_holes", "frass_present"], "then": { "diagnosis": "fall_armyworm", "cf": 0.80 }, "priority": 5, "explain": "Leaf holes with frass point to feeding larvae." },
+    { "id": "R04", "if": ["crop:maize", "larvae_present", "cob_damage"], "then": { "diagnosis": "fall_armyworm", "cf": 0.60 }, "priority": 3, "explain": "Larvae with cob damage suggest late-stage Fall Armyworm feeding." },
+    { "id": "R05", "if": ["crop:maize", "leaf_holes", "whorl_damage"], "then": { "diagnosis": "fall_armyworm", "cf": 0.70 }, "priority": 4, "explain": "Holes plus whorl damage fit Fall Armyworm." },
+    { "id": "R06", "if": ["crop:maize", "leaf_holes"], "not": ["larvae_present", "leaf_yellowing"], "then": { "diagnosis": "fall_armyworm", "cf": 0.40 }, "priority": 1, "explain": "Leaf holes alone give weak evidence for Fall Armyworm." },
+    { "id": "R07", "if": ["crop:maize", "leaf_yellowing", "leaf_drying_edges"], "then": { "diagnosis": "mln", "cf": 0.55 }, "priority": 3, "explain": "Yellowing and drying from leaf edges is typical of Maize Lethal Necrosis." },
+    { "id": "R08", "if": ["crop:maize", "dead_heart", "leaf_streaking"], "then": { "diagnosis": "mln", "cf": 0.80 }, "priority": 6, "explain": "Dead heart with mottling or streaking strongly indicates MLN." },
+    { "id": "R09", "if": ["crop:maize", "leaf_streaking", "plant_stunting"], "then": { "diagnosis": "mln", "cf": 0.70 }, "priority": 4, "explain": "Streaking with stunting suggests a viral disease such as MLN." },
+    { "id": "R10", "if": ["crop:maize", "leaf_yellowing", "rapid_spread"], "not": ["larvae_present"], "then": { "diagnosis": "mln", "cf": 0.60 }, "priority": 3, "explain": "Fast-spreading yellowing without pests suggests a virus." },
+    { "id": "R11", "if": ["crop:maize", "plant_death", "leaf_drying_edges", "leaf_yellowing"], "then": { "diagnosis": "mln", "cf": 0.75 }, "priority": 5, "explain": "Yellowing, edge necrosis and plant death together fit MLN." },
+    { "id": "R12", "if": ["crop:maize", "leaf_yellowing", "larvae_present"], "then": { "diagnosis": "fall_armyworm", "cf": 0.55 }, "priority": 2, "explain": "Yellowing with larvae: pest damage is the more likely explanation." },
+    { "id": "R13", "if": ["crop:maize", "leaf_yellowing", "larvae_present"], "then": { "diagnosis": "mln", "cf": 0.30 }, "priority": 1, "explain": "Insects can also be virus vectors, so MLN stays possible." },
+
+    { "id": "R14", "if": ["crop:coffee", "berry_spots_dark"], "then": { "diagnosis": "cbd", "cf": 0.80 }, "priority": 5, "explain": "Dark sunken spots on berries are the main Coffee Berry Disease sign." },
+    { "id": "R15", "if": ["crop:coffee", "berry_drop", "berry_spots_dark"], "then": { "diagnosis": "cbd", "cf": 0.90 }, "priority": 7, "explain": "Spotted berries that also drop strongly confirm CBD." },
+    { "id": "R16", "if": ["crop:coffee", "berry_drop"], "not": ["berry_spots_dark"], "then": { "diagnosis": "cbd", "cf": 0.45 }, "priority": 1, "explain": "Berry drop alone has several causes, so CBD is only possible." },
+
+    { "id": "R17", "if": ["crop:potato", "water_soaked", "leaf_spots_dark"], "then": { "diagnosis": "late_blight", "cf": 0.80 }, "priority": 5, "explain": "Water-soaked dark lesions on potato leaves indicate Late Blight." },
+    { "id": "R18", "if": ["crop:potato", "white_mold", "leaf_spots_dark"], "then": { "diagnosis": "late_blight", "cf": 0.90 }, "priority": 7, "explain": "White mold under dark lesions is a decisive Late Blight sign." },
+    { "id": "R19", "if": ["crop:potato", "tuber_rot", "leaf_spots_dark"], "then": { "diagnosis": "late_blight", "cf": 0.85 }, "priority": 6, "explain": "Leaf lesions with tuber rot fit Late Blight." },
+    { "id": "R20", "if": ["crop:potato", "leaf_spots_dark", "rapid_spread"], "then": { "diagnosis": "late_blight", "cf": 0.70 }, "priority": 4, "explain": "Dark spots spreading fast across the field suggest Late Blight." },
+    { "id": "R21", "if": ["crop:tomato", "water_soaked", "leaf_spots_dark"], "then": { "diagnosis": "late_blight", "cf": 0.75 }, "priority": 5, "explain": "Tomato also gets Late Blight, shown by water-soaked dark lesions." },
+    { "id": "R22", "if": ["crop:tomato", "white_mold"], "then": { "diagnosis": "late_blight", "cf": 0.80 }, "priority": 5, "explain": "White mold on tomato leaves points to Late Blight." },
+    { "id": "R23", "if": ["crop:potato", "leaf_wilting", "stem_rot"], "not": ["leaf_spots_dark"], "then": { "diagnosis": "bacterial_wilt", "cf": 0.60 }, "priority": 3, "explain": "Wilting with stem rot and no leaf lesions suggests Bacterial Wilt." },
+    { "id": "R24", "if": ["crop:tomato", "leaf_wilting"], "not": ["leaf_yellowing", "leaf_spots_dark"], "then": { "diagnosis": "bacterial_wilt", "cf": 0.60 }, "priority": 3, "explain": "Sudden wilting without yellowing or spots suggests Bacterial Wilt." },
+
+    { "id": "R25", "if": ["crop:beans", "leaf_spots_dark", "leaf_yellowing"], "then": { "diagnosis": "bean_leaf_spot", "cf": 0.50 }, "priority": 2, "explain": "Spots with yellowing on beans suggest a leaf spot disease." },
+    { "id": "R26", "if": ["crop:beans", "leaf_holes", "larvae_present"], "then": { "diagnosis": "bean_pest_damage", "cf": 0.55 }, "priority": 2, "explain": "Holes with pests on beans suggest insect damage." },
+
+    { "id": "S01", "type": "safety", "if": ["diagnosis:mln"], "then": { "action": "block_pesticide", "message": "No spray cures a virus. Do not apply pesticides for MLN. Uproot infected plants, use certified seed and rotate crops." }, "priority": 100, "explain": "Interlock: pesticides cannot treat a viral disease, so chemical advice is blocked." },
+    { "id": "S02", "type": "safety", "if": ["advice:chemical"], "then": { "action": "append_warning", "message": "Use only PCPB-registered products. Follow the label rate, wear protective clothing, and respect the pre-harvest interval before picking." }, "priority": 100, "explain": "Interlock: every chemical recommendation carries label, PPE and pre-harvest interval warnings." },
+    { "id": "S03", "type": "safety", "if": ["crop_tier:3"], "then": { "action": "refer", "message": "I recognise this crop but have no diagnostic rules for it yet. Please contact your nearest KALRO or county agricultural extension officer." }, "priority": 100, "explain": "Interlock: no diagnosis is attempted for unsupported crops." },
+    { "id": "S04", "type": "safety", "if": ["top_cf:below_threshold"], "then": { "action": "ask_more_and_block_pesticide", "message": "I am not confident yet. Please describe more symptoms (leaves, stem, roots, fruit, pests). No chemical advice until the cause is clearer." }, "priority": 90, "explain": "Interlock: low-confidence diagnoses must not lead to pesticide advice." },
+    { "id": "S05", "type": "safety", "if": ["crop:unknown", "symptoms:present"], "then": { "action": "ask_crop", "message": "Which crop is affected? (maize, coffee, potato, tomato, beans...)" }, "priority": 80, "explain": "Slot filling: a crop is needed before any rule can fire." },
+    { "id": "S06", "type": "safety", "if": ["crop:any", "symptoms:none"], "then": { "action": "ask_symptoms", "message": "What are you seeing on the plant? Describe the leaves, stem, roots or fruit." }, "priority": 80, "explain": "Slot filling: symptoms are needed before any rule can fire." }
+  ]
+}

@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>B5 Agri Advisory Station</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+  <!-- classic script: registers components before the scene initialises -->
+  <script>
+/* components.js - classic script (uses the global AFRAME). Place in src/. */
+(function () {
+  const mk = (tag, attrs = {}, parent) => {
+    const e = document.createElement(tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  };
+
+  // ---------- Floating diegetic text panel (used for the XAI HUD) ----------
+  AFRAME.registerComponent('text-panel', {
+    schema: { title: { default: '' }, body: { default: '' }, w: { default: 2 }, h: { default: 1.6 }, color: { default: '#d8f5e0' }, accent: { default: '#7CFFB2' } },
+    init() {
+      this.bg = mk('a-plane', {}, this.el);
+      this.t = mk('a-text', {}, this.el);
+      this.b = mk('a-text', {}, this.el);
+    },
+    update() {
+      const d = this.data, x = -d.w / 2 + 0.06;
+      this.bg.setAttribute('width', d.w);
+      this.bg.setAttribute('height', d.h);
+      this.bg.setAttribute('material', 'color: #0b1d17; opacity: 0.88; shader: flat; side: double');
+      const style = (el, value, y, color, wrap) => {
+        el.setAttribute('value', value);
+        el.setAttribute('position', `${x} ${y} 0.01`);
+        el.setAttribute('anchor', 'left');
+        el.setAttribute('align', 'left');
+        el.setAttribute('baseline', 'top');
+        el.setAttribute('width', d.w - 0.12);
+        el.setAttribute('wrap-count', wrap);
+        el.setAttribute('color', color);
+      };
+      style(this.t, d.title, d.h / 2 - 0.06, d.accent, 34);
+      style(this.b, d.body, d.h / 2 - 0.2, d.color, 52);
+    }
+  });
+
+  // ---------- 3D crop specimen: symptoms drive its appearance ----------
+  const CROPS = {
+    maize: { H: 1.8, fruit: 'cob' }, coffee: { H: 1.0, fruit: 'berry' }, potato: { H: 0.8, fruit: 'tuber' },
+    tomato: { H: 0.9, fruit: 'tomato' }, beans: { H: 0.6, fruit: 'pod' }
+  };
+
+  AFRAME.registerComponent('crop-specimen', {
+    schema: { crop: { default: '' }, symptoms: { default: '' } },
+    update() {
+      const el = this.el;
+      while (el.firstChild) el.removeChild(el.firstChild);
+      const crop = this.data.crop;
+      const S = new Set(this.data.symptoms.split(',').filter(Boolean));
+      const has = s => S.has(s);
+      mk('a-circle', { radius: 0.9, rotation: '-90 0 0', position: '0 0.01 0', color: '#4a3320' }, el);
+      if (!crop) {
+        mk('a-text', { value: 'Type a crop and its symptoms', align: 'center', position: '0 1 0', width: 3, color: '#9ccfae' }, el);
+        return;
+      }
+      const cfg = CROPS[crop] || { H: 0.9, fruit: null };
+      const H = cfg.H, dead = has('plant_death');
+      const plant = mk('a-entity', { scale: has('plant_stunting') ? '0.6 0.6 0.6' : '1 1 1' }, el);
+      const leafColor = dead ? '#6b5a3a' : has('leaf_yellowing') ? '#d8c926' : has('leaf_drying_edges') ? '#a9772a' : '#3f9b3f';
+      const tilt = (has('leaf_wilting') || dead) ? -60 : -12;
+
+      mk('a-cylinder', { radius: 0.04, height: H, position: `0 ${H / 2} 0`, color: has('stem_rot') ? '#4a3a2a' : '#5b8a3a' }, plant);
+
+      for (let i = 0; i < 6; i++) {
+        const pivot = mk('a-entity', { position: `0 ${H * (0.3 + 0.12 * i)} 0`, rotation: `0 ${i * 60} 0` }, plant);
+        const leaf = mk('a-box', { width: 0.7, height: 0.02, depth: 0.2, position: '0.38 0 0', rotation: `0 0 ${tilt}`, color: leafColor }, pivot);
+        const dots = (color, y, r) => { for (let j = 0; j < 3; j++) mk('a-sphere', { radius: r, color, position: `${-0.2 + 0.2 * j} ${y} ${j % 2 ? 0.05 : -0.05}` }, leaf); };
+        if (has('leaf_spots_dark') || has('water_soaked')) dots('#1a1208', 0.015, 0.03);
+        if (has('leaf_holes')) dots('#0b1d17', 0, 0.035);
+        if (has('white_mold')) dots('#ffffff', -0.015, 0.03);
+        if (has('leaf_streaking')) mk('a-box', { width: 0.6, height: 0.005, depth: 0.015, color: '#e6ee9c', position: '0 0.012 0' }, leaf);
+      }
+
+      if (has('larvae_present'))
+        for (let j = 0; j < 3; j++) mk('a-sphere', { radius: 0.04, color: '#9be34a', scale: '2 1 1', position: `${-0.1 + 0.1 * j} ${H * 0.95} ${0.05 * j}` }, plant);
+      if (has('frass_present'))
+        for (let j = 0; j < 4; j++) mk('a-sphere', { radius: 0.015, color: '#8a6a3a', position: `${-0.06 + 0.04 * j} ${H * 0.9} 0.06` }, plant);
+      if (has('dead_heart') || has('whorl_damage'))
+        mk('a-cylinder', { radius: 0.05, height: 0.25, position: `0 ${H} 0`, color: '#3a2a1a' }, plant);
+
+      switch (cfg.fruit) {
+        case 'cob':
+          mk('a-cylinder', { radius: 0.08, height: 0.35, position: `0.1 ${H * 0.55} 0.08`, rotation: '0 0 20', color: has('cob_damage') ? '#5a3a1a' : '#e8c84a' }, plant); break;
+        case 'berry':
+          for (let k = 0; k < 8; k++) {
+            const dropped = has('berry_drop') && k % 2;
+            mk('a-sphere', {
+              radius: 0.05, color: has('berry_spots_dark') ? '#1b1b1b' : '#c0392b',
+              position: dropped ? `${-0.5 + 0.15 * k} 0.05 0.4` : `${0.15 * Math.cos(k)} ${H * (0.4 + 0.05 * k)} ${0.15 * Math.sin(k)}`
+            }, plant);
+          } break;
+        case 'tuber':
+          for (let k = 0; k < 3; k++) mk('a-sphere', { radius: 0.1, scale: '1.3 1 1', position: `${-0.35 + 0.35 * k} 0.08 0.5`, color: has('tuber_rot') ? '#3b2a1c' : '#b8864a' }, plant); break;
+        case 'tomato':
+          for (let k = 0; k < 3; k++) mk('a-sphere', { radius: 0.07, position: `${0.12 * (k - 1)} ${H * (0.4 + 0.1 * k)} 0.12`, color: '#e53935' }, plant); break;
+        case 'pod':
+          for (let k = 0; k < 4; k++) mk('a-cylinder', { radius: 0.015, height: 0.18, position: `${0.08 * (k - 1.5)} ${H * 0.5} 0.1`, color: '#7cb342' }, plant); break;
+      }
+      mk('a-text', { value: crop.toUpperCase(), align: 'center', position: `0 ${H + 0.35} 0`, width: 2.5, color: '#7CFFB2' }, el);
+    }
+  });
+
+  // ---------- Bridge: advisor-result event -> panels, specimen, beacon ----------
+  const BEACON = { high: '#e53935', medium: '#fbc02d', low: '#cddc39', none: '#9e9e9e' };
+
+  AFRAME.registerComponent('advisor-bridge', {
+    init() { this.el.addEventListener('advisor-result', e => this.render(e.detail)); },
+    render({ parsed, result }) {
+      const $ = id => document.getElementById(id);
+      const set = (id, body) => $(id).setAttribute('text-panel', 'body', body);
+
+      set('p-input', '> ' + parsed.input);
+
+      const toks = parsed.tokens.slice(0, 40).map(t => `${t.norm}/${t.tag}`).join('  ');
+      const ents = parsed.entities.slice(0, 10)
+        .map(e => `${e.negated ? 'NOT ' : ''}${e.kind}:${e.id} [${e.lang}, ${e.method}, cf ${e.cf}]`).join('\n');
+      set('p-nlp', `TOKENS / TAGS\n${toks}\n\nENTITIES (NER)\n${ents || '(none)'}\n\nNEGATED: ${parsed.negated.join(', ') || '-'}`);
+
+      const trace = result.trace.slice(0, 9)
+        .map(t => `${t.rule}: ${t.detail}\n   conflict set [${t.conflictSet.join(', ')}] won by ${t.resolvedBy}`).join('\n');
+      const ranked = result.diagnoses.slice(0, 4).map(d => `${d.name}  CF ${d.cf}`).join('\n');
+      set('p-trace', `${trace || '(no rules fired)'}\n\nRANKED DIAGNOSES\n${ranked || '-'}`);
+
+      const top = result.top;
+      const lines = [];
+      if (top) lines.push(`${top.name}   CF ${top.cf}${result.ambiguous ? '   (close call)' : ''}`, '', 'TREATMENT:', ...result.advice.map(a => '- ' + a));
+      if (result.refer) lines.push(result.refer);
+      result.warnings.forEach(w => lines.push('', '! ' + w));
+      result.questions.forEach(q => lines.push('', '? ' + q));
+      result.nextQuestions.forEach(q => lines.push('? Do you also see: ' + q.label));
+      set('p-board', lines.join('\n') || 'No diagnosis yet.');
+
+      $('beacon').setAttribute('color', BEACON[result.scene.severity || 'none']);
+      $('specimen').setAttribute('crop-specimen', {
+        crop: result.scene.crop || '',
+        symptoms: result.scene.symptoms.map(s => s.id).join(',')
+      });
+    }
+  });
+})();
+
+</script>
+  <script type="module">
+// src/NLPEngine.js
+function levenshtein(a, b) {
+  const dp = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) dp[0][j] = j;
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++)
+      dp[i][j] = Math.min(
+        dp[i - 1][j] + 1,
+        dp[i][j - 1] + 1,
+        dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+      );
+  return dp[a.length][b.length];
+}
+var NOUN_PREFIXES = ["mu", "mi", "ma", "wa", "vi", "ki", "m", "u"];
+var NLPEngine = class {
+  constructor(lexicon2, opts = {}) {
+    this.lex = lexicon2;
+    this.opts = { fuzzyMax: 2, minFuzzyLen: 5, negWindow: 3, intWindow: 2, minStem: 3, ...opts };
+    this.stop = new Set(Object.values(lexicon2.stopwords).flat());
+    this.neg = new Set(lexicon2.modifiers.negators);
+    this.int = lexicon2.modifiers.intensifiers;
+    this._buildIndex();
+    this._buildTfidf();
+  }
+  // ---------- Index construction ----------
+  _norm(s) {
+    return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’']/g, "").replace(/[^a-z0-9\s]+/g, " ").replace(/\s+/g, " ").trim();
+  }
+  _buildIndex() {
+    this.index = /* @__PURE__ */ new Map();
+    this.stemIndex = /* @__PURE__ */ new Map();
+    this.maxN = 1;
+    const add = (term, entry) => {
+      const key = this._norm(term);
+      if (!key) return;
+      const push = (map, k) => {
+        const list = map.get(k) || [];
+        if (!list.some((e) => e.kind === entry.kind && e.id === entry.id)) list.push(entry);
+        map.set(k, list);
+      };
+      push(this.index, key);
+      const words = key.split(" ");
+      this.maxN = Math.max(this.maxN, words.length);
+      if (words.length === 1) {
+        const st = this.stem(key);
+        if (st.length >= this.opts.minStem) push(this.stemIndex, st);
+      }
+    };
+    for (const [id, terms] of Object.entries(this.lex.crops)) terms.forEach((t) => add(t, { kind: "crop", id, lang: "multi" }));
+    for (const [id, terms] of Object.entries(this.lex.parts)) terms.forEach((t) => add(t, { kind: "part", id, lang: "multi" }));
+    for (const [id, s] of Object.entries(this.lex.symptoms))
+      for (const lang of ["en", "sw", "sheng"]) (s[lang] || []).forEach((t) => add(t, { kind: "symptom", id, lang }));
+    this.singleKeys = [...this.index.keys()].filter((k) => !k.includes(" "));
+  }
+  // ---------- Tokenizer ----------
+  tokenize(text) {
+    const clauses = this._norm0(text).split(/[.,;!?\n]+/);
+    const tokens = [];
+    clauses.forEach((c, ci) => {
+      c.split(/[^a-z0-9]+/).filter(Boolean).forEach((w) => tokens.push({ i: tokens.length, norm: w, clause: ci }));
+    });
+    return tokens;
+  }
+  _norm0(text) {
+    return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’']/g, "");
+  }
+  // ---------- Stemmer (Kiswahili verb/noun prefixes + light English) ----------
+  stem(w) {
+    const m = this.lex.swahili_morphology;
+    const min = this.opts.minStem;
+    if (w.length < 5) return w;
+    if (w.startsWith("ku") && w.length - 2 >= min + 1) return w.slice(2);
+    const subj = [...m.subject_prefixes].sort((a, b) => b.length - a.length);
+    for (const s of subj)
+      for (const t of m.tense_markers)
+        if (w.startsWith(s + t) && w.length - s.length - t.length >= min) return w.slice(s.length + t.length);
+    for (const p of NOUN_PREFIXES)
+      if (w.startsWith(p) && w.length - p.length >= min) return w.slice(p.length);
+    if (/ies$/.test(w)) return w.slice(0, -3) + "y";
+    if (/(ing|ed)$/.test(w) && w.length > 6) return w.replace(/(ing|ed)$/, "");
+    if (/s$/.test(w) && !/ss$/.test(w)) return w.slice(0, -1);
+    return w;
+  }
+  // ---------- Matching: n-gram -> exact -> stem -> fuzzy ----------
+  _fuzzy(word, kinds, stem) {
+    if (word.length < this.opts.minFuzzyLen) return null;
+    const limit = Math.min(this.opts.fuzzyMax, Math.floor((word.length - 1) / 4));
+    let best = null;
+    if (stem && stem.length >= 5)
+      for (const [key, list] of this.stemIndex) {
+        const entries = list.filter((e) => kinds.includes(e.kind));
+        if (entries.length && Math.abs(key.length - stem.length) <= 1 && levenshtein(stem, key) <= 1)
+          best = { d: 1, key, entries, via: "stem" };
+      }
+    if (best) return best;
+    for (const key of this.singleKeys) {
+      const entries = this.index.get(key).filter((e) => kinds.includes(e.kind));
+      if (!entries.length) continue;
+      const d = levenshtein(word, key);
+      if (d <= limit && (!best || d < best.d)) best = { d, key, entries };
+    }
+    return best;
+  }
+  _match(tokens, kinds, consume) {
+    const used = /* @__PURE__ */ new Set();
+    const hits = [];
+    for (let n = this.maxN; n >= 1; n--) {
+      for (let i = 0; i + n <= tokens.length; i++) {
+        const span = tokens.slice(i, i + n);
+        if (span.some((t) => t.clause !== span[0].clause)) continue;
+        if (consume && span.some((t) => used.has(t.i))) continue;
+        if (n === 1 && (span[0].stop || this.neg.has(span[0].norm) || this.int[span[0].norm])) continue;
+        const key = span.map((t) => t.norm).join(" ");
+        let entries = (this.index.get(key) || []).filter((e) => kinds.includes(e.kind));
+        let method = "exact", cf = 0.9;
+        if (!entries.length && n === 1) {
+          const st = this.stem(key);
+          entries = (this.stemIndex.get(st) || []).filter((e) => kinds.includes(e.kind));
+          if (entries.length && st.length >= this.opts.minStem) {
+            method = "stem";
+            cf = 0.85;
+          } else entries = [];
+        }
+        if (!entries.length && n === 1) {
+          const f = this._fuzzy(key, kinds, this.stem(key));
+          if (f) {
+            entries = f.entries;
+            method = `fuzzy${f.via ? "-" + f.via : ""}(d=${f.d}\u2192${f.key})`;
+            cf = Math.max(0.5, 0.85 - 0.15 * f.d);
+          }
+        }
+        if (!entries.length) continue;
+        entries.forEach((e) => hits.push({ ...e, start: i, end: i + n - 1, text: key, method, cf }));
+        if (consume) span.forEach((t) => used.add(t.i));
+      }
+    }
+    return hits;
+  }
+  // ---------- Negation + intensifier handling ----------
+  _context(tokens, h) {
+    const clause = tokens[h.start].clause;
+    let negated = false, factor = 1;
+    for (let k = Math.max(0, h.start - this.opts.negWindow); k < h.start; k++)
+      if (tokens[k].clause === clause && this.neg.has(tokens[k].norm)) negated = true;
+    for (let k = Math.max(0, h.start - this.opts.intWindow); k <= Math.min(tokens.length - 1, h.end + this.opts.intWindow); k++)
+      if (tokens[k].clause === clause && this.int[tokens[k].norm]) factor = Math.max(factor, this.int[tokens[k].norm]);
+    return { negated, factor };
+  }
+  // ---------- TF-IDF (used for clarifying-question hints) ----------
+  _buildTfidf() {
+    this.docs = {};
+    for (const [id, s] of Object.entries(this.lex.symptoms)) {
+      const words = ["en", "sw", "sheng"].flatMap((l) => s[l] || []).flatMap((t) => this._norm(t).split(" ")).filter(Boolean);
+      this.docs[id] = words.concat(words.map((w) => this.stem(w)));
+    }
+    const N = Object.keys(this.docs).length, df = {};
+    Object.values(this.docs).forEach((ws) => new Set(ws).forEach((w) => df[w] = (df[w] || 0) + 1));
+    this.idf = Object.fromEntries(Object.entries(df).map(([w, c]) => [w, Math.log(N / c) + 1]));
+  }
+  _vec(words) {
+    const tf = {};
+    words.forEach((w) => {
+      if (this.idf[w]) tf[w] = (tf[w] || 0) + 1;
+    });
+    return Object.fromEntries(Object.entries(tf).map(([w, c]) => [w, c * this.idf[w]]));
+  }
+  cosine(a, b) {
+    let dot = 0, na = 0, nb = 0;
+    for (const w in a) {
+      na += a[w] ** 2;
+      if (b[w]) dot += a[w] * b[w];
+    }
+    for (const w in b) nb += b[w] ** 2;
+    return na && nb ? dot / Math.sqrt(na * nb) : 0;
+  }
+  suggest(tokens, top = 3) {
+    const q = this._vec(tokens.filter((t) => !t.stop).flatMap((t) => [t.norm, t.stem]));
+    return Object.entries(this.docs).map(([id, ws]) => ({ id, label: this.lex.symptoms[id].label, score: +this.cosine(q, this._vec(ws)).toFixed(3) })).filter((s) => s.score >= 0.15).sort((a, b) => b.score - a.score).slice(0, top);
+  }
+  // ---------- Main entry point ----------
+  analyze(text) {
+    const tokens = this.tokenize(text);
+    tokens.forEach((t) => {
+      t.stem = this.stem(t.norm);
+      t.stop = this.stop.has(t.norm) && !this.int[t.norm] && !this.neg.has(t.norm);
+      t.tag = this.neg.has(t.norm) ? "NEG" : this.int[t.norm] ? "INT" : t.stop ? "STOP" : "OTHER";
+    });
+    const entities = [];
+    const facts = {};
+    const negated = [];
+    const addFact = (key, cf) => {
+      facts[key] = Math.max(facts[key] || 0, +cf.toFixed(2));
+    };
+    for (const h of this._match(tokens, ["crop"], false)) {
+      entities.push({ kind: "crop", id: h.id, text: h.text, method: h.method, cf: h.cf, lang: h.lang, negated: false });
+      addFact(`crop:${h.id}`, h.cf);
+      for (let k = h.start; k <= h.end; k++) tokens[k].tag = "CROP";
+    }
+    for (const h of this._match(tokens, ["part", "symptom"], true)) {
+      const { negated: neg, factor } = this._context(tokens, h);
+      const cf = Math.min(1, h.cf * factor);
+      entities.push({ kind: h.kind, id: h.id, text: h.text, method: h.method, cf: +cf.toFixed(2), lang: h.lang, negated: neg, intensity: factor });
+      for (let k = h.start; k <= h.end; k++) tokens[k].tag = h.kind === "part" ? "PART" : neg ? "NEG_SYMPTOM" : "SYMPTOM";
+      if (h.kind === "symptom") {
+        if (neg) negated.push(h.id);
+        else addFact(h.id, cf);
+      }
+    }
+    for (const b of this.lex.part_bindings || []) {
+      const spots = entities.filter((e) => e.kind === "symptom" && e.id === b.symptom && !e.negated);
+      const parts = entities.filter((e) => e.kind === "part");
+      for (const sp of spots) {
+        const spPos = tokens.findIndex((t) => t.norm === sp.text.split(" ")[0]);
+        const near = parts.map((p) => ({ p, d: Math.abs(tokens.findIndex((t) => t.norm === p.text.split(" ")[0]) - spPos) })).sort((x, y) => x.d - y.d)[0];
+        if (near && near.d <= 4 && b.parts.includes(near.p.id)) {
+          addFact(b.emit, sp.cf);
+          entities.push({ ...sp, id: b.emit, method: `bound-to-${near.p.id}` });
+          if (b.replace) delete facts[b.symptom];
+        }
+      }
+    }
+    const symptomsFound = entities.some((e) => e.kind === "symptom" && !e.negated);
+    const languages = { en: 0, sw: 0, sheng: 0 };
+    entities.filter((e) => languages[e.lang] !== void 0).forEach((e) => languages[e.lang]++);
+    return {
+      input: text,
+      tokens: tokens.map(({ i, norm, stem, tag, stop }) => ({ i, norm, stem, tag, stop })),
+      entities,
+      facts,
+      negated,
+      languages,
+      suggestions: symptomsFound ? [] : this.suggest(tokens)
+    };
+  }
+};
+
+// src/InferenceEngine.js
+var InferenceEngine = class {
+  constructor(kb2, lexicon2 = null) {
+    this.kb = kb2;
+    this.domain = kb2.rules.filter((r) => r.type !== "safety");
+    this.safety = kb2.rules.filter((r) => r.type === "safety");
+    this.threshold = kb2.meta.confidence_threshold;
+    this.order = kb2.meta.conflict_resolution;
+    this.tierOf = {};
+    for (const [tier, crops] of Object.entries(kb2.meta.tiers)) crops.forEach((c) => this.tierOf[c] = Number(tier));
+    this.labels = {};
+    if (lexicon2) for (const [id, s] of Object.entries(lexicon2.symptoms)) this.labels[id] = s.label;
+  }
+  // ---------- Conflict resolution ----------
+  _spec(r) {
+    return r.if.length + (r.not || []).length;
+  }
+  _criteria() {
+    return {
+      safety_first: (r) => r.type === "safety" ? 1 : 0,
+      specificity: (r) => this._spec(r),
+      highest_cf: (r) => r.then.cf ?? 1,
+      priority: (r) => r.priority ?? 0
+    };
+  }
+  _compare(a, b) {
+    const c = this._criteria();
+    for (const name of this.order) {
+      const d = c[name](b) - c[name](a);
+      if (d !== 0) return { d, by: name };
+    }
+    return { d: a.id.localeCompare(b.id), by: "rule_order" };
+  }
+  // ---------- Working memory helpers ----------
+  _top(wm) {
+    const list = Object.entries(wm.diagnoses).map(([id, v]) => ({ id, cf: v.cf }));
+    return list.sort((a, b) => b.cf - a.cf)[0] || null;
+  }
+  _flags(wm) {
+    const crops = Object.keys(wm.facts).filter((k) => k.startsWith("crop:")).map((k) => k.slice(5));
+    const supported = crops.filter((c) => (this.tierOf[c] ?? 1) < 3);
+    const symptoms = Object.keys(wm.facts).filter((k) => !k.includes(":"));
+    const top = this._top(wm);
+    const confident = top && top.cf >= this.threshold;
+    const flags = {
+      "crop:unknown": crops.length === 0,
+      "crop:any": supported.length > 0,
+      "crop_tier:3": crops.length > 0 && supported.length === 0,
+      "symptoms:present": symptoms.length > 0,
+      "symptoms:none": symptoms.length === 0,
+      "advice:chemical": !!(confident && this.kb.diagnoses[top.id]?.chemical && !wm.chemBlocked),
+      "top_cf:below_threshold": symptoms.length > 0 && supported.length > 0 && !confident
+    };
+    for (const [id, v] of Object.entries(wm.diagnoses)) flags[`diagnosis:${id}`] = v.cf >= this.threshold;
+    return flags;
+  }
+  _holds(cond, wm, flags) {
+    if (cond in flags) return flags[cond];
+    return (wm.facts[cond] ?? 0) > 0;
+  }
+  _eligible(r, wm, flags) {
+    return r.if.every((c) => this._holds(c, wm, flags)) && !(r.not || []).some((n) => (wm.facts[n] ?? 0) > 0);
+  }
+  _evidenceCF(r, wm) {
+    const cfs = r.if.map((c) => wm.facts[c]).filter((v) => v !== void 0);
+    return cfs.length ? Math.min(...cfs) : 1;
+  }
+  // ---------- Recognise-act cycle with explicit conflict resolution ----------
+  _run(rules, wm, fire, label) {
+    const fired = /* @__PURE__ */ new Set();
+    for (let cycle = 1; cycle <= 100; cycle++) {
+      const flags = this._flags(wm);
+      const cs = rules.filter((r) => !fired.has(r.id) && this._eligible(r, wm, flags));
+      if (!cs.length) break;
+      cs.sort((a, b) => this._compare(a, b).d);
+      const chosen = cs[0];
+      const by = cs.length > 1 ? this._compare(cs[0], cs[1]).by : "only_candidate";
+      fired.add(chosen.id);
+      wm.trace.push({ phase: label, cycle, rule: chosen.id, conflictSet: cs.map((r) => r.id), resolvedBy: by, explain: chosen.explain, detail: fire(chosen) });
+    }
+  }
+  // ---------- Main entry point ----------
+  infer(nlp2) {
+    const wm = {
+      facts: { ...nlp2.facts },
+      negated: new Set(nlp2.negated || []),
+      diagnoses: {},
+      warnings: [],
+      questions: [],
+      refer: null,
+      chemBlocked: false,
+      trace: []
+    };
+    this._run(this.domain, wm, (r) => {
+      const contribution = +(r.then.cf * this._evidenceCF(r, wm)).toFixed(3);
+      const d = wm.diagnoses[r.then.diagnosis] ||= { cf: 0, rules: [] };
+      d.cf = +(d.cf + contribution * (1 - d.cf)).toFixed(3);
+      d.rules.push(r.id);
+      return `${r.then.diagnosis} +${contribution} \u2192 ${d.cf}`;
+    }, "diagnose");
+    this._run(this.safety, wm, (r) => {
+      const a = r.then;
+      const top = this._top(wm);
+      switch (a.action) {
+        case "block_pesticide":
+          wm.chemBlocked = !!(top && top.id === "mln" && top.cf >= this.threshold);
+          wm.warnings.push(a.message);
+          break;
+        case "append_warning":
+          wm.warnings.push(a.message);
+          break;
+        case "refer":
+          wm.refer = a.message;
+          break;
+        case "ask_more_and_block_pesticide":
+          wm.chemBlocked = true;
+          wm.questions.push(a.message);
+          break;
+        case "ask_crop":
+        case "ask_symptoms":
+          wm.questions.push(a.message);
+          break;
+      }
+      return a.action;
+    }, "safety");
+    return this._result(wm, nlp2);
+  }
+  // ---------- Backward-chaining style follow-up questions ----------
+  _nextQuestions(wm) {
+    const best = /* @__PURE__ */ new Map();
+    for (const r of this.domain) {
+      if ((r.not || []).some((n) => (wm.facts[n] ?? 0) > 0)) continue;
+      const need = r.if.filter((c) => !((wm.facts[c] ?? 0) > 0));
+      if (need.length === 0 || need.length > 2 || need.some((c) => c.startsWith("crop:"))) continue;
+      const matched = r.if.length - need.length;
+      if (matched < 2) continue;
+      const score = matched / r.if.length * r.then.cf;
+      for (const s of need) {
+        if (wm.negated.has(s)) continue;
+        if (!best.has(s) || best.get(s).score < score)
+          best.set(s, { symptom: s, label: this.labels[s] || s, diagnosis: r.then.diagnosis, rule: r.id, score: +score.toFixed(2) });
+      }
+    }
+    return [...best.values()].sort((a, b) => b.score - a.score).slice(0, 3);
+  }
+  _result(wm, nlp2) {
+    const diagnoses = Object.entries(wm.diagnoses).map(([id, v]) => ({ id, name: this.kb.diagnoses[id]?.name || id, cf: v.cf, rules: v.rules })).sort((a, b) => b.cf - a.cf);
+    const top = diagnoses[0] && diagnoses[0].cf >= this.threshold ? diagnoses[0] : null;
+    const second = diagnoses[1];
+    const ambiguous = !!(top && second && second.cf >= this.threshold && top.cf - second.cf < 0.1);
+    let advice = [];
+    if (top && !wm.refer) {
+      advice = [...this.kb.diagnoses[top.id]?.advice || []];
+      if (wm.chemBlocked) advice = advice.filter((l) => !/chemical|fungicide|insecticide|pesticide/i.test(l));
+    }
+    const questions = [...wm.questions];
+    if (!wm.refer && !questions.length && nlp2.suggestions?.length && !top)
+      questions.push("Do you mean: " + nlp2.suggestions.map((s) => s.label).join(" / ") + "?");
+    if (!wm.refer && !questions.length && !Object.keys(wm.facts).length)
+      questions.push("Tell me the crop and what you see on the plant.");
+    const crops = Object.entries(wm.facts).filter(([k]) => k.startsWith("crop:")).sort((a, b) => b[1] - a[1]);
+    const symptoms = Object.entries(wm.facts).filter(([k]) => !k.includes(":")).map(([id, cf]) => ({ id, cf }));
+    const severity = !top ? null : top.cf >= 0.75 ? "high" : top.cf >= 0.6 ? "medium" : "low";
+    return {
+      diagnoses,
+      top,
+      ambiguous,
+      advice,
+      warnings: [...new Set(wm.warnings)],
+      refer: wm.refer,
+      questions,
+      nextQuestions: wm.refer ? [] : this._nextQuestions(wm),
+      chemicalBlocked: wm.chemBlocked,
+      trace: wm.trace,
+      // everything the 3D bridge needs, in one object
+      scene: { crop: crops[0] ? crops[0][0].slice(5) : null, symptoms, diagnosis: top ? top.id : null, severity, refer: !!wm.refer }
+    };
+  }
+};
+
+// src/main.js
+var [lexicon, kb] = await Promise.all([
+  fetch("data:application/json;base64,ewogICJfbm90ZSI6ICJTdGFydGVyIGxleGljb24gZm9yIEI1LiBWYWxpZGF0ZSBLaXN3YWhpbGkvU2hlbmcgdGVybXMgd2l0aCBLQUxSTyBleHRlbnNpb24gbWF0ZXJpYWwgYW5kIG5hdGl2ZSBzcGVha2VycyBiZWZvcmUgdGhlIHZpdmEuIiwKCiAgImNyb3BzIjogewogICAgIm1haXplIjogIFsibWFpemUiLCAiY29ybiIsICJtYWhpbmRpIiwgIm11aGluZGkiXSwKICAgICJjb2ZmZWUiOiBbImNvZmZlZSIsICJrYWhhd2EiLCAibWlrYWhhd2EiLCAibWthaGF3YSJdLAogICAgInBvdGF0byI6IFsicG90YXRvIiwgInBvdGF0b2VzIiwgInZpYXppIiwgImtpYXppIiwgIm1iYXRhdGEiXSwKICAgICJiZWFucyI6ICBbImJlYW4iLCAiYmVhbnMiLCAibWFoYXJhZ3dlIiwgImhhcmFnZSIsICJoYXJhZ3dlIl0sCiAgICAicmljZSI6ICAgWyJyaWNlIiwgInBhZGR5IiwgIm1wdW5nYSIsICJtY2hlbGUiXSwKICAgICJ0b21hdG8iOiBbInRvbWF0byIsICJ0b21hdG9lcyIsICJueWFueWEiXSwKICAgICJtYW5nbyI6ICBbIm1hbmdvIiwgIm1hbmdvZXMiLCAiZW1iZSIsICJtYWVtYmUiXSwKICAgICJhdm9jYWRvIjpbImF2b2NhZG8iLCAiYXZvY2Fkb3MiLCAicGFyYWNoaWNoaSIsICJtYXBhcmFjaGljaGkiXSwKICAgICJiYW5hbmEiOiBbImJhbmFuYSIsICJiYW5hbmFzIiwgIm5kaXppIiwgIm1nb21iYSIsICJtaWdvbWJhIl0sCiAgICAiY2l0cnVzIjogWyJvcmFuZ2UiLCAib3JhbmdlcyIsICJjaXRydXMiLCAibGVtb24iLCAiY2h1bmd3YSIsICJtYWNodW5nd2EiLCAibGltYXUiXSwKICAgICJwYXNzaW9uX2ZydWl0IjogWyJwYXNzaW9uIiwgInBhc3Npb24gZnJ1aXQiLCAicGFzaGVuaSIsICJwYXNoZW5pIl0sCiAgICAicGFwYXlhIjogWyJwYXBheWEiLCAicGF3cGF3IiwgInBhcGFpIiwgIm1hcGFwYWkiXQogIH0sCgogICJjcm9wX2dyb3VwcyI6IHsKICAgICJjZXJlYWxzIjogICAgWyJtYWl6ZSIsICJyaWNlIl0sCiAgICAibGVndW1lcyI6ICAgIFsiYmVhbnMiXSwKICAgICJ2ZWdldGFibGVzIjogWyJ0b21hdG8iLCAicG90YXRvIl0sCiAgICAiY2FzaF9jcm9wcyI6IFsiY29mZmVlIl0sCiAgICAiZnJ1aXRzIjogICAgIFsibWFuZ28iLCAiYXZvY2FkbyIsICJiYW5hbmEiLCAiY2l0cnVzIiwgInBhc3Npb25fZnJ1aXQiLCAicGFwYXlhIl0KICB9LAoKICAicGFydHMiOiB7CiAgICAibGVhZiI6ICBbImxlYWYiLCAibGVhdmVzIiwgImphbmkiLCAibWFqYW5pIl0sCiAgICAic3RlbSI6ICBbInN0ZW0iLCAic3RhbGsiLCAic2hpbmEiLCAibWFzaGluYSJdLAogICAgInJvb3QiOiAgWyJyb290IiwgInJvb3RzIiwgIm1peml6aSIsICJteml6aSJdLAogICAgImJlcnJ5IjogWyJiZXJyeSIsICJiZXJyaWVzIiwgImNoZXJyeSIsICJjaGVycmllcyIsICJidW5pIl0sCiAgICAiZnJ1aXQiOiBbImZydWl0IiwgImZydWl0cyIsICJ0dW5kYSIsICJtYXR1bmRhIl0sCiAgICAicG9kIjogICBbInBvZCIsICJwb2RzIiwgImdhbmRhIiwgIm1hZ2FuZGEiXSwKICAgICJncmFpbiI6IFsiZ3JhaW4iLCAiZ3JhaW5zIiwgImtlcm5lbCIsICJrZXJuZWxzIiwgInB1bmplIiwgIm5hZmFrYSJdLAogICAgImZsb3dlciI6WyJmbG93ZXIiLCAiZmxvd2VycyIsICJibG9zc29tIiwgInVhIiwgIm1hdWEiXSwKICAgICJ0dWJlciI6IFsidHViZXIiLCAidHViZXJzIiwgInZpYXppIl0sCiAgICAid2hvcmwiOiBbIndob3JsIiwgImZ1bm5lbCIsICJraWxlbGUiLCAibW95byJdLAogICAgImNvYiI6ICAgWyJjb2IiLCAiY29icyIsICJndW56aSIsICJtYWd1bnppIiwgInN1a2UiXQogIH0sCgogICJzeW1wdG9tcyI6IHsKICAgICJsZWFmX3llbGxvd2luZyI6ICAgICB7ICJsYWJlbCI6ICJMZWFmIHllbGxvd2luZyIsICAgICAgICAgICAgImVuIjogWyJ5ZWxsb3ciLCAieWVsbG93aW5nIiwgInllbGxvd2lzaCJdLCAic3ciOiBbIm5qYW5vIiwgIm1hbmphbm8iLCAia3V3YSBuamFubyIsICJrdXdhIG1hbmphbm8iXSwgInNoZW5nIjogW10gfSwKICAgICJsZWFmX2hvbGVzIjogICAgICAgICB7ICJsYWJlbCI6ICJSYWdnZWQgaG9sZXMgaW4gbGVhdmVzIiwgICAgImVuIjogWyJob2xlcyIsICJyYWdnZWQiLCAiY2hld2VkIiwgImVhdGVuIl0sICJzdyI6IFsibWFzaGltbyIsICJzaGltbyIsICJrdWxpd2EiLCAieWFtZWxpd2EiXSwgInNoZW5nIjogW10gfSwKICAgICJsZWFmX3Nwb3RzX2RhcmsiOiAgICB7ICJsYWJlbCI6ICJEYXJrIHNwb3RzIG9uIGxlYXZlcyIsICAgICAgImVuIjogWyJzcG90cyIsICJkYXJrIHNwb3RzIiwgImxlc2lvbnMiLCAiYmxvdGNoZXMiXSwgInN3IjogWyJtYWRvYSIsICJkb2EiLCAibWFkb2EgbWV1c2kiXSwgInNoZW5nIjogW10gfSwKICAgICJsZWFmX3dpbHRpbmciOiAgICAgICB7ICJsYWJlbCI6ICJXaWx0aW5nIiwgICAgICAgICAgICAgICAgICAgImVuIjogWyJ3aWx0IiwgIndpbHRpbmciLCAid2lsdGVkIiwgImRyb29waW5nIl0sICJzdyI6IFsia3VueWF1a2EiLCAieWFuYW55YXVrYSIsICJrdW55YXVrYSIsICJ6aW1lbnlhdWthIl0sICJzaGVuZyI6IFtdIH0sCiAgICAibGVhZl9kcnlpbmdfZWRnZXMiOiAgeyAibGFiZWwiOiAiRHJ5aW5nL25lY3JvdGljIGVkZ2VzIiwgICAgICJlbiI6IFsiZHJ5aW5nIiwgImRyeSBlZGdlcyIsICJzY29yY2hlZCIsICJidXJudCJdLCAic3ciOiBbImt1a2F1a2EiLCAieWFuYWthdWthIiwgImt1dW5ndWEiLCAieWFtZXVuZ3VhIl0sICJzaGVuZyI6IFtdIH0sCiAgICAicGxhbnRfc3R1bnRpbmciOiAgICAgeyAibGFiZWwiOiAiU3R1bnRlZCBncm93dGgiLCAgICAgICAgICAgICJlbiI6IFsic3R1bnRlZCIsICJzdHVudGluZyIsICJub3QgZ3Jvd2luZyIsICJzbWFsbCJdLCAic3ciOiBbImt1ZHVtYWEiLCAiaW1lZHVtYWEiLCAiaGFpa3VpIiwgImhhaWt1aSB2aXp1cmkiXSwgInNoZW5nIjogW10gfSwKICAgICJkZWFkX2hlYXJ0IjogICAgICAgICB7ICJsYWJlbCI6ICJEZWFkIGhlYXJ0IChjZW50cmFsIGxlYWYgZGllcykiLCAiZW4iOiBbImRlYWQgaGVhcnQiLCAiY2VudHJhbCBsZWFmIGRlYWQiXSwgInN3IjogWyJtb3lvIHVtZWt1ZmEiLCAia2lsZWxlIGtpbWVrYXVrYSJdLCAic2hlbmciOiBbXSB9LAogICAgImxhcnZhZV9wcmVzZW50IjogICAgIHsgImxhYmVsIjogIkxhcnZhZS9jYXRlcnBpbGxhcnMgc2VlbiIsICAiZW4iOiBbImxhcnZhZSIsICJjYXRlcnBpbGxhciIsICJjYXRlcnBpbGxhcnMiLCAid29ybXMiLCAiYXJteXdvcm0iLCAiaW5zZWN0cyIsICJwZXN0cyJdLCAic3ciOiBbInZpd2F2aSIsICJraXdhdmkiLCAidml3YXZpIGplc2hpIiwgIndhZHVkdSIsICJ2aWR1ZHUiLCAibWR1ZHUiXSwgInNoZW5nIjogWyJtYWR1ZHUiLCAiZHVkdSIsICJtaW55b28iXSB9LAogICAgImZyYXNzX3ByZXNlbnQiOiAgICAgIHsgImxhYmVsIjogIkZyYXNzL2Ryb3BwaW5ncyBpbiB3aG9ybCIsICAiZW4iOiBbImZyYXNzIiwgImRyb3BwaW5ncyIsICJzYXdkdXN0LWxpa2UiXSwgInN3IjogWyJraW55ZXNpIGNoYSB3YWR1ZHUiLCAidnVtYmkgbGEgd2FkdWR1IiwgIm1hY2hhZnUiXSwgInNoZW5nIjogW10gfSwKICAgICJzdGVtX3JvdCI6ICAgICAgICAgICB7ICJsYWJlbCI6ICJTdGVtL3Jvb3Qgcm90IiwgICAgICAgICAgICAgImVuIjogWyJyb3QiLCAicm90dGluZyIsICJyb3R0ZW4iLCAiZGVjYXkiXSwgInN3IjogWyJrdW96YSIsICJpbmFvemEiLCAiaW1lb3phIiwgInppbWVvemEiXSwgInNoZW5nIjogWyJpbWVoYXJpYmlrYSJdIH0sCiAgICAidHViZXJfcm90IjogICAgICAgICAgeyAibGFiZWwiOiAiVHViZXIgcm90IiwgICAgICAgICAgICAgICAgICJlbiI6IFsidHViZXIgcm90IiwgInJvdHRlbiB0dWJlcnMiLCAicm90dGluZyBwb3RhdG9lcyJdLCAic3ciOiBbInZpYXppIHZpbmFvemEiLCAidmlhemkgdmltZW96YSJdLCAic2hlbmciOiBbXSB9LAogICAgImJlcnJ5X3Nwb3RzX2RhcmsiOiAgIHsgImxhYmVsIjogIkRhcmsgc3Vua2VuIHNwb3RzIG9uIGJlcnJpZXMiLCAiZW4iOiBbImRhcmsgYmVycmllcyIsICJibGFjayBiZXJyaWVzIiwgInN1bmtlbiBzcG90cyJdLCAic3ciOiBbIm1hdHVuZGEgbWV1c2kiLCAibWFkb2Ega3dlbnllIG1hdHVuZGEiLCAiYnVuaSBueWV1c2kiXSwgInNoZW5nIjogW10gfSwKICAgICJiZXJyeV9kcm9wIjogICAgICAgICB7ICJsYWJlbCI6ICJQcmVtYXR1cmUgYmVycnkgZHJvcCIsICAgICAgImVuIjogWyJiZXJyeSBkcm9wIiwgImZhbGxpbmcgYmVycmllcyIsICJkcm9wcGluZyJdLCAic3ciOiBbImt1YW5ndWthIiwgInlhbmFhbmd1a2EiLCAibWF0dW5kYSBrdWFuZ3VrYSJdLCAic2hlbmciOiBbXSB9LAogICAgIndoaXRlX21vbGQiOiAgICAgICAgIHsgImxhYmVsIjogIldoaXRlIG1vbGQgdW5kZXJzaWRlIiwgICAgICAiZW4iOiBbIndoaXRlIG1vbGQiLCAid2hpdGUgZnV6eiIsICJtaWxkZXciLCAibW91bGQiXSwgInN3IjogWyJ1a3VuZ3UiLCAidWt1bmd1IG13ZXVwZSIsICJ1a3VuZ3UgbXdldXBlIGNoaW5pIl0sICJzaGVuZyI6IFtdIH0sCiAgICAid2F0ZXJfc29ha2VkIjogICAgICAgeyAibGFiZWwiOiAiV2F0ZXItc29ha2VkIGxlc2lvbnMiLCAgICAgICJlbiI6IFsid2F0ZXIgc29ha2VkIiwgIndhdGVyeSIsICJzb2dneSJdLCAic3ciOiBbIm1hamltYWppIiwgImluYSBtYWppIiwgImltZWxvd2EiXSwgInNoZW5nIjogW10gfSwKICAgICJsZWFmX3N0cmVha2luZyI6ICAgICB7ICJsYWJlbCI6ICJNb3R0bGluZy9zdHJlYWtpbmciLCAgICAgICAgImVuIjogWyJzdHJlYWtzIiwgInN0cmVha2luZyIsICJtb3R0bGVkIiwgIm1vc2FpYyIsICJzdHJpcGVzIl0sICJzdyI6IFsibWljaGlyaXppIiwgIm1pc3RhcmkiLCAibWFkb2EgbWFkb2EiXSwgInNoZW5nIjogW10gfSwKICAgICJjb2JfZGFtYWdlIjogICAgICAgICB7ICJsYWJlbCI6ICJEYW1hZ2VkIGNvYi9rZXJuZWxzIiwgICAgICAgImVuIjogWyJkYW1hZ2VkIGNvYiIsICJlYXRlbiBjb2IiLCAiY29iIHJvdCJdLCAic3ciOiBbImd1bnppIGxpbWVoYXJpYmlrYSIsICJtYWhpbmRpIHlhbWVsaXdhIl0sICJzaGVuZyI6IFtdIH0sCiAgICAid2hvcmxfZGFtYWdlIjogICAgICAgeyAibGFiZWwiOiAiV2hvcmwvZnVubmVsIGRhbWFnZSIsICAgICAgICJlbiI6IFsid2hvcmwgZGFtYWdlIiwgImZ1bm5lbCBlYXRlbiJdLCAic3ciOiBbImtpbGVsZSBraW1lbGl3YSIsICJtb3lvIHVtZWxpd2EiXSwgInNoZW5nIjogW10gfSwKICAgICJwbGFudF9kZWF0aCI6ICAgICAgICB7ICJsYWJlbCI6ICJQbGFudCBkeWluZy9kZWF0aCIsICAgICAgICAgImVuIjogWyJkeWluZyIsICJkZWFkIiwgImRlYXRoIl0sICJzdyI6IFsia3VmYSIsICJpbmFrdWZhIiwgInppbWVrdWZhIiwgImltZWt1ZmEiXSwgInNoZW5nIjogW10gfSwKICAgICJyYXBpZF9zcHJlYWQiOiAgICAgICB7ICJsYWJlbCI6ICJTcHJlYWRzIGZhc3QgYWNyb3NzIGZpZWxkIiwgImVuIjogWyJzcHJlYWRpbmciLCAic3ByZWFkcyBmYXN0IiwgIndob2xlIGZhcm0iXSwgInN3IjogWyJpbmFlbmVhIiwgImluYXNhbWJhYSIsICJzaGFtYmEgbG90ZSJdLCAic2hlbmciOiBbXSB9CiAgfSwKCiAgIm1vZGlmaWVycyI6IHsKICAgICJpbnRlbnNpZmllcnMiOiB7ICJ2ZXJ5IjogMS4zLCAic2FuYSI6IDEuMywgImthYmlzYSI6IDEuNCwgImV4dHJlbWVseSI6IDEuNSwgIm1ubyI6IDEuMywgIndlbmdpIjogMS4yIH0sCiAgICAibmVnYXRvcnMiOiAgICAgWyJubyIsICJub3QiLCAid2l0aG91dCIsICJoYWt1bmEiLCAiaGFtbmEiLCAic2kiLCAiaGFwYW5hIiwgInNpbyIsICJoYWluYSJdCiAgfSwKCiAgInN0b3B3b3JkcyI6IHsKICAgICJlbiI6IFsidGhlIiwgImEiLCAiYW4iLCAiaXMiLCAiYXJlIiwgIm15IiwgIm9uIiwgImluIiwgIm9mIiwgImFuZCIsICJ3aXRoIiwgImhhdmUiLCAiaGFzIl0sCiAgICAic3ciOiBbInlhIiwgIm5hIiwgImt3YSIsICJ3YSIsICJ6YSIsICJsYSIsICJuaSIsICJrYXRpa2EiLCAieWFuZ3UiLCAieWV0dSIsICJpbmEiLCAieWFuYSIsICJ6aW5hIiwgInBpYSIsICJrdXdhIiwgInlhbmFrdXdhIiwgImluYWt1d2EiLCAiemluYWt1d2EiLCAibmRhbmkiXSwKICAgICJzaGVuZyI6IFsiYnJvIiwgIm16ZSIsICJtc2VlIiwgImJ1ZGEiXQogIH0sCgogICJwYXJ0X2JpbmRpbmdzIjogWwogICAgeyAic3ltcHRvbSI6ICJsZWFmX3Nwb3RzX2RhcmsiLCAicGFydHMiOiBbImJlcnJ5IiwgImZydWl0Il0sICJlbWl0IjogImJlcnJ5X3Nwb3RzX2RhcmsiLCAicmVwbGFjZSI6IHRydWUgfQogIF0sCgogICJzd2FoaWxpX21vcnBob2xvZ3kiOiB7CiAgICAic3ViamVjdF9wcmVmaXhlcyI6IFsibmkiLCAidSIsICJhIiwgInR1IiwgIm0iLCAid2EiLCAiaSIsICJsaSIsICJ5YSIsICJraSIsICJ2aSIsICJ6aSIsICJ1IiwgImt1IiwgInBhIl0sCiAgICAidGVuc2VfbWFya2VycyI6ICAgIFsibmEiLCAibWUiLCAibGkiLCAidGEiLCAia2kiLCAiaHUiXSwKICAgICJuZWdhdGlvbl9wcmVmaXhlcyI6IFsiaGEiLCAiaGkiLCAic2kiXSwKICAgICJub3VuX2NsYXNzX3ByZWZpeGVzIjogWyJtIiwgIndhIiwgIm1pIiwgIm1hIiwgImtpIiwgInZpIiwgInUiXSwKICAgICJzdWZmaXhlcyI6IFsiaWEiLCAiZWEiLCAiaWthIiwgImVrYSIsICJhbmEiLCAiaXNod2EiXQogIH0KfQo=").then((r) => r.json()),
+  fetch("data:application/json;base64,ewogICJfbm90ZSI6ICJTdGFydGVyIEtCIGZvciBCNS4gVmVyaWZ5IGFsbCBhZ3Jvbm9taWMgZmFjdHMgYW5kIHByb2R1Y3QgYWR2aWNlIGFnYWluc3QgS0FMUk8gLyBLRVBISVMgLyBQQ1BCIHNvdXJjZXMgYmVmb3JlIHN1Ym1pc3Npb24uIiwKCiAgIm1ldGEiOiB7CiAgICAiY2ZfY29tYmluYXRpb24iOiAicGFyYWxsZWwgcnVsZXMgZm9yIHRoZSBzYW1lIGRpYWdub3NpczogQ0ZuZXcgPSBDRjEgKyBDRjIgKiAoMSAtIENGMSkgKGJvdGggcG9zaXRpdmUpIiwKICAgICJydWxlX2NmX2Zvcm11bGEiOiAiY29udHJpYnV0aW9uID0gcnVsZS5jZiAqIG1pbihjZiBvZiBtYXRjaGVkIGZhY3RzKSIsCiAgICAiY29uZmxpY3RfcmVzb2x1dGlvbiI6IFsic2FmZXR5X2ZpcnN0IiwgInNwZWNpZmljaXR5IiwgImhpZ2hlc3RfY2YiLCAicHJpb3JpdHkiXSwKICAgICJjb25maWRlbmNlX3RocmVzaG9sZCI6IDAuNDUsCiAgICAidGllcnMiOiB7CiAgICAgICIxIjogWyJtYWl6ZSIsICJjb2ZmZWUiLCAicG90YXRvIl0sCiAgICAgICIyIjogWyJ0b21hdG8iLCAiYmVhbnMiXSwKICAgICAgIjMiOiBbInJpY2UiLCAibWFuZ28iLCAiYXZvY2FkbyIsICJiYW5hbmEiLCAiY2l0cnVzIiwgInBhc3Npb25fZnJ1aXQiLCAicGFwYXlhIl0KICAgIH0KICB9LAoKICAiZGlhZ25vc2VzIjogewogICAgImZhbGxfYXJteXdvcm0iOiB7CiAgICAgICJuYW1lIjogIkZhbGwgQXJteXdvcm0iLCAiY3JvcCI6ICJtYWl6ZSIsICJjaGVtaWNhbCI6IHRydWUsCiAgICAgICJhZHZpY2UiOiBbIlNjb3V0IGVhcmx5IG1vcm5pbmcgb3IgZXZlbmluZywgZm9jdXMgb24gdGhlIHdob3JsIiwgIkhhbmQtcGljayBsYXJ2YWUgb24gc21hbGwgcGxvdHMiLCAiVXNlIG5lZW0gb3IgQnQgYmlvcGVzdGljaWRlIG9uIHlvdW5nIGxhcnZhZSIsICJJZiBhIGNoZW1pY2FsIGlzIG5lZWRlZCwgdXNlIG9ubHkgYSBQQ1BCLXJlZ2lzdGVyZWQgcHJvZHVjdCBhdCBsYWJlbCByYXRlIl0KICAgIH0sCiAgICAibWxuIjogewogICAgICAibmFtZSI6ICJNYWl6ZSBMZXRoYWwgTmVjcm9zaXMiLCAiY3JvcCI6ICJtYWl6ZSIsICJjaGVtaWNhbCI6IGZhbHNlLAogICAgICAiYWR2aWNlIjogWyJVcHJvb3QgYW5kIGRlc3Ryb3kgaW5mZWN0ZWQgcGxhbnRzIiwgIlVzZSBjZXJ0aWZpZWQgc2VlZCIsICJSb3RhdGUgd2l0aCBhIG5vbi1jZXJlYWwgY3JvcCIsICJDb250cm9sIGluc2VjdCB2ZWN0b3JzIHN1Y2ggYXMgdGhyaXBzIl0KICAgIH0sCiAgICAiY2JkIjogewogICAgICAibmFtZSI6ICJDb2ZmZWUgQmVycnkgRGlzZWFzZSIsICJjcm9wIjogImNvZmZlZSIsICJjaGVtaWNhbCI6IHRydWUsCiAgICAgICJhZHZpY2UiOiBbIlJlbW92ZSBhbmQgZGVzdHJveSBpbmZlY3RlZCBiZXJyaWVzIiwgIlBydW5lIGZvciBhaXJmbG93IiwgIlVzZSBhIFBDUEItcmVnaXN0ZXJlZCBmdW5naWNpZGUgb24gc2NoZWR1bGUiLCAiQ29uc2lkZXIgcmVzaXN0YW50IHZhcmlldGllcyAoZS5nLiBSdWlydSAxMSwgQmF0aWFuKSJdCiAgICB9LAogICAgImxhdGVfYmxpZ2h0IjogewogICAgICAibmFtZSI6ICJMYXRlIEJsaWdodCIsICJjcm9wIjogInBvdGF0by90b21hdG8iLCAiY2hlbWljYWwiOiB0cnVlLAogICAgICAiYWR2aWNlIjogWyJSZW1vdmUgaW5mZWN0ZWQgZm9saWFnZSIsICJVc2UgY2VydGlmaWVkIHNlZWQgYW5kIHJlc2lzdGFudCB2YXJpZXRpZXMiLCAiVXNlIGEgUENQQi1yZWdpc3RlcmVkIGZ1bmdpY2lkZSBwZXIgbGFiZWwiLCAiUm90YXRlIGNyb3BzIGFuZCBkZXN0cm95IHZvbHVudGVlciBwbGFudHMiXQogICAgfSwKICAgICJiYWN0ZXJpYWxfd2lsdCI6IHsKICAgICAgIm5hbWUiOiAiQmFjdGVyaWFsIFdpbHQiLCAiY3JvcCI6ICJwb3RhdG8vdG9tYXRvIiwgImNoZW1pY2FsIjogZmFsc2UsCiAgICAgICJhZHZpY2UiOiBbIlVwcm9vdCBhbmQgZGVzdHJveSBpbmZlY3RlZCBwbGFudHMiLCAiRG8gbm90IG1vdmUgc29pbCBvciB3YXRlciBmcm9tIGluZmVjdGVkIHBsb3RzIiwgIlJvdGF0ZSB3aXRoIG5vbi1ob3N0IGNyb3BzIGZvciBzZXZlcmFsIHNlYXNvbnMiXQogICAgfSwKICAgICJiZWFuX2xlYWZfc3BvdCI6IHsKICAgICAgIm5hbWUiOiAiQmVhbiBsZWFmIHNwb3QgKGZ1bmdhbC9iYWN0ZXJpYWwsIHVuY29uZmlybWVkKSIsICJjcm9wIjogImJlYW5zIiwgImNoZW1pY2FsIjogZmFsc2UsCiAgICAgICJhZHZpY2UiOiBbIlVzZSBjbGVhbiBzZWVkIGFuZCByb3RhdGUgY3JvcHMiLCAiUmVtb3ZlIGNyb3AgZGVicmlzIiwgIkNvbmZpcm0gd2l0aCBhbiBleHRlbnNpb24gb2ZmaWNlciJdCiAgICB9LAogICAgImJlYW5fcGVzdF9kYW1hZ2UiOiB7CiAgICAgICJuYW1lIjogIkJlYW4gcGVzdCBkYW1hZ2UgKHVuY29uZmlybWVkKSIsICJjcm9wIjogImJlYW5zIiwgImNoZW1pY2FsIjogZmFsc2UsCiAgICAgICJhZHZpY2UiOiBbIklkZW50aWZ5IHRoZSBwZXN0IGJlZm9yZSB0cmVhdGluZyIsICJIYW5kLXBpY2sgd2hlcmUgcHJhY3RpY2FsIiwgIkNvbmZpcm0gd2l0aCBhbiBleHRlbnNpb24gb2ZmaWNlciJdCiAgICB9CiAgfSwKCiAgInJ1bGVzIjogWwogICAgeyAiaWQiOiAiUjAxIiwgImlmIjogWyJjcm9wOm1haXplIiwgImxlYWZfaG9sZXMiLCAibGFydmFlX3ByZXNlbnQiXSwgInRoZW4iOiB7ICJkaWFnbm9zaXMiOiAiZmFsbF9hcm15d29ybSIsICJjZiI6IDAuODAgfSwgInByaW9yaXR5IjogNSwgImV4cGxhaW4iOiAiUmFnZ2VkIGxlYWYgaG9sZXMgcGx1cyBsYXJ2YWUgb24gbWFpemUgc3Ryb25nbHkgc3VnZ2VzdCBGYWxsIEFybXl3b3JtLiIgfSwKICAgIHsgImlkIjogIlIwMiIsICJpZiI6IFsiY3JvcDptYWl6ZSIsICJmcmFzc19wcmVzZW50IiwgIndob3JsX2RhbWFnZSJdLCAidGhlbiI6IHsgImRpYWdub3NpcyI6ICJmYWxsX2FybXl3b3JtIiwgImNmIjogMC44NSB9LCAicHJpb3JpdHkiOiA2LCAiZXhwbGFpbiI6ICJGcmFzcyBpbnNpZGUgYSBkYW1hZ2VkIHdob3JsIGlzIGEgY2xhc3NpYyBGYWxsIEFybXl3b3JtIHNpZ24uIiB9LAogICAgeyAiaWQiOiAiUjAzIiwgImlmIjogWyJjcm9wOm1haXplIiwgImxlYWZfaG9sZXMiLCAiZnJhc3NfcHJlc2VudCJdLCAidGhlbiI6IHsgImRpYWdub3NpcyI6ICJmYWxsX2FybXl3b3JtIiwgImNmIjogMC44MCB9LCAicHJpb3JpdHkiOiA1LCAiZXhwbGFpbiI6ICJMZWFmIGhvbGVzIHdpdGggZnJhc3MgcG9pbnQgdG8gZmVlZGluZyBsYXJ2YWUuIiB9LAogICAgeyAiaWQiOiAiUjA0IiwgImlmIjogWyJjcm9wOm1haXplIiwgImxhcnZhZV9wcmVzZW50IiwgImNvYl9kYW1hZ2UiXSwgInRoZW4iOiB7ICJkaWFnbm9zaXMiOiAiZmFsbF9hcm15d29ybSIsICJjZiI6IDAuNjAgfSwgInByaW9yaXR5IjogMywgImV4cGxhaW4iOiAiTGFydmFlIHdpdGggY29iIGRhbWFnZSBzdWdnZXN0IGxhdGUtc3RhZ2UgRmFsbCBBcm15d29ybSBmZWVkaW5nLiIgfSwKICAgIHsgImlkIjogIlIwNSIsICJpZiI6IFsiY3JvcDptYWl6ZSIsICJsZWFmX2hvbGVzIiwgIndob3JsX2RhbWFnZSJdLCAidGhlbiI6IHsgImRpYWdub3NpcyI6ICJmYWxsX2FybXl3b3JtIiwgImNmIjogMC43MCB9LCAicHJpb3JpdHkiOiA0LCAiZXhwbGFpbiI6ICJIb2xlcyBwbHVzIHdob3JsIGRhbWFnZSBmaXQgRmFsbCBBcm15d29ybS4iIH0sCiAgICB7ICJpZCI6ICJSMDYiLCAiaWYiOiBbImNyb3A6bWFpemUiLCAibGVhZl9ob2xlcyJdLCAibm90IjogWyJsYXJ2YWVfcHJlc2VudCIsICJsZWFmX3llbGxvd2luZyJdLCAidGhlbiI6IHsgImRpYWdub3NpcyI6ICJmYWxsX2FybXl3b3JtIiwgImNmIjogMC40MCB9LCAicHJpb3JpdHkiOiAxLCAiZXhwbGFpbiI6ICJMZWFmIGhvbGVzIGFsb25lIGdpdmUgd2VhayBldmlkZW5jZSBmb3IgRmFsbCBBcm15d29ybS4iIH0sCiAgICB7ICJpZCI6ICJSMDciLCAiaWYiOiBbImNyb3A6bWFpemUiLCAibGVhZl95ZWxsb3dpbmciLCAibGVhZl9kcnlpbmdfZWRnZXMiXSwgInRoZW4iOiB7ICJkaWFnbm9zaXMiOiAibWxuIiwgImNmIjogMC41NSB9LCAicHJpb3JpdHkiOiAzLCAiZXhwbGFpbiI6ICJZZWxsb3dpbmcgYW5kIGRyeWluZyBmcm9tIGxlYWYgZWRnZXMgaXMgdHlwaWNhbCBvZiBNYWl6ZSBMZXRoYWwgTmVjcm9zaXMuIiB9LAogICAgeyAiaWQiOiAiUjA4IiwgImlmIjogWyJjcm9wOm1haXplIiwgImRlYWRfaGVhcnQiLCAibGVhZl9zdHJlYWtpbmciXSwgInRoZW4iOiB7ICJkaWFnbm9zaXMiOiAibWxuIiwgImNmIjogMC44MCB9LCAicHJpb3JpdHkiOiA2LCAiZXhwbGFpbiI6ICJEZWFkIGhlYXJ0IHdpdGggbW90dGxpbmcgb3Igc3RyZWFraW5nIHN0cm9uZ2x5IGluZGljYXRlcyBNTE4uIiB9LAogICAgeyAiaWQiOiAiUjA5IiwgImlmIjogWyJjcm9wOm1haXplIiwgImxlYWZfc3RyZWFraW5nIiwgInBsYW50X3N0dW50aW5nIl0sICJ0aGVuIjogeyAiZGlhZ25vc2lzIjogIm1sbiIsICJjZiI6IDAuNzAgfSwgInByaW9yaXR5IjogNCwgImV4cGxhaW4iOiAiU3RyZWFraW5nIHdpdGggc3R1bnRpbmcgc3VnZ2VzdHMgYSB2aXJhbCBkaXNlYXNlIHN1Y2ggYXMgTUxOLiIgfSwKICAgIHsgImlkIjogIlIxMCIsICJpZiI6IFsiY3JvcDptYWl6ZSIsICJsZWFmX3llbGxvd2luZyIsICJyYXBpZF9zcHJlYWQiXSwgIm5vdCI6IFsibGFydmFlX3ByZXNlbnQiXSwgInRoZW4iOiB7ICJkaWFnbm9zaXMiOiAibWxuIiwgImNmIjogMC42MCB9LCAicHJpb3JpdHkiOiAzLCAiZXhwbGFpbiI6ICJGYXN0LXNwcmVhZGluZyB5ZWxsb3dpbmcgd2l0aG91dCBwZXN0cyBzdWdnZXN0cyBhIHZpcnVzLiIgfSwKICAgIHsgImlkIjogIlIxMSIsICJpZiI6IFsiY3JvcDptYWl6ZSIsICJwbGFudF9kZWF0aCIsICJsZWFmX2RyeWluZ19lZGdlcyIsICJsZWFmX3llbGxvd2luZyJdLCAidGhlbiI6IHsgImRpYWdub3NpcyI6ICJtbG4iLCAiY2YiOiAwLjc1IH0sICJwcmlvcml0eSI6IDUsICJleHBsYWluIjogIlllbGxvd2luZywgZWRnZSBuZWNyb3NpcyBhbmQgcGxhbnQgZGVhdGggdG9nZXRoZXIgZml0IE1MTi4iIH0sCiAgICB7ICJpZCI6ICJSMTIiLCAiaWYiOiBbImNyb3A6bWFpemUiLCAibGVhZl95ZWxsb3dpbmciLCAibGFydmFlX3ByZXNlbnQiXSwgInRoZW4iOiB7ICJkaWFnbm9zaXMiOiAiZmFsbF9hcm15d29ybSIsICJjZiI6IDAuNTUgfSwgInByaW9yaXR5IjogMiwgImV4cGxhaW4iOiAiWWVsbG93aW5nIHdpdGggbGFydmFlOiBwZXN0IGRhbWFnZSBpcyB0aGUgbW9yZSBsaWtlbHkgZXhwbGFuYXRpb24uIiB9LAogICAgeyAiaWQiOiAiUjEzIiwgImlmIjogWyJjcm9wOm1haXplIiwgImxlYWZfeWVsbG93aW5nIiwgImxhcnZhZV9wcmVzZW50Il0sICJ0aGVuIjogeyAiZGlhZ25vc2lzIjogIm1sbiIsICJjZiI6IDAuMzAgfSwgInByaW9yaXR5IjogMSwgImV4cGxhaW4iOiAiSW5zZWN0cyBjYW4gYWxzbyBiZSB2aXJ1cyB2ZWN0b3JzLCBzbyBNTE4gc3RheXMgcG9zc2libGUuIiB9LAoKICAgIHsgImlkIjogIlIxNCIsICJpZiI6IFsiY3JvcDpjb2ZmZWUiLCAiYmVycnlfc3BvdHNfZGFyayJdLCAidGhlbiI6IHsgImRpYWdub3NpcyI6ICJjYmQiLCAiY2YiOiAwLjgwIH0sICJwcmlvcml0eSI6IDUsICJleHBsYWluIjogIkRhcmsgc3Vua2VuIHNwb3RzIG9uIGJlcnJpZXMgYXJlIHRoZSBtYWluIENvZmZlZSBCZXJyeSBEaXNlYXNlIHNpZ24uIiB9LAogICAgeyAiaWQiOiAiUjE1IiwgImlmIjogWyJjcm9wOmNvZmZlZSIsICJiZXJyeV9kcm9wIiwgImJlcnJ5X3Nwb3RzX2RhcmsiXSwgInRoZW4iOiB7ICJkaWFnbm9zaXMiOiAiY2JkIiwgImNmIjogMC45MCB9LCAicHJpb3JpdHkiOiA3LCAiZXhwbGFpbiI6ICJTcG90dGVkIGJlcnJpZXMgdGhhdCBhbHNvIGRyb3Agc3Ryb25nbHkgY29uZmlybSBDQkQuIiB9LAogICAgeyAiaWQiOiAiUjE2IiwgImlmIjogWyJjcm9wOmNvZmZlZSIsICJiZXJyeV9kcm9wIl0sICJub3QiOiBbImJlcnJ5X3Nwb3RzX2RhcmsiXSwgInRoZW4iOiB7ICJkaWFnbm9zaXMiOiAiY2JkIiwgImNmIjogMC40NSB9LCAicHJpb3JpdHkiOiAxLCAiZXhwbGFpbiI6ICJCZXJyeSBkcm9wIGFsb25lIGhhcyBzZXZlcmFsIGNhdXNlcywgc28gQ0JEIGlzIG9ubHkgcG9zc2libGUuIiB9LAoKICAgIHsgImlkIjogIlIxNyIsICJpZiI6IFsiY3JvcDpwb3RhdG8iLCAid2F0ZXJfc29ha2VkIiwgImxlYWZfc3BvdHNfZGFyayJdLCAidGhlbiI6IHsgImRpYWdub3NpcyI6ICJsYXRlX2JsaWdodCIsICJjZiI6IDAuODAgfSwgInByaW9yaXR5IjogNSwgImV4cGxhaW4iOiAiV2F0ZXItc29ha2VkIGRhcmsgbGVzaW9ucyBvbiBwb3RhdG8gbGVhdmVzIGluZGljYXRlIExhdGUgQmxpZ2h0LiIgfSwKICAgIHsgImlkIjogIlIxOCIsICJpZiI6IFsiY3JvcDpwb3RhdG8iLCAid2hpdGVfbW9sZCIsICJsZWFmX3Nwb3RzX2RhcmsiXSwgInRoZW4iOiB7ICJkaWFnbm9zaXMiOiAibGF0ZV9ibGlnaHQiLCAiY2YiOiAwLjkwIH0sICJwcmlvcml0eSI6IDcsICJleHBsYWluIjogIldoaXRlIG1vbGQgdW5kZXIgZGFyayBsZXNpb25zIGlzIGEgZGVjaXNpdmUgTGF0ZSBCbGlnaHQgc2lnbi4iIH0sCiAgICB7ICJpZCI6ICJSMTkiLCAiaWYiOiBbImNyb3A6cG90YXRvIiwgInR1YmVyX3JvdCIsICJsZWFmX3Nwb3RzX2RhcmsiXSwgInRoZW4iOiB7ICJkaWFnbm9zaXMiOiAibGF0ZV9ibGlnaHQiLCAiY2YiOiAwLjg1IH0sICJwcmlvcml0eSI6IDYsICJleHBsYWluIjogIkxlYWYgbGVzaW9ucyB3aXRoIHR1YmVyIHJvdCBmaXQgTGF0ZSBCbGlnaHQuIiB9LAogICAgeyAiaWQiOiAiUjIwIiwgImlmIjogWyJjcm9wOnBvdGF0byIsICJsZWFmX3Nwb3RzX2RhcmsiLCAicmFwaWRfc3ByZWFkIl0sICJ0aGVuIjogeyAiZGlhZ25vc2lzIjogImxhdGVfYmxpZ2h0IiwgImNmIjogMC43MCB9LCAicHJpb3JpdHkiOiA0LCAiZXhwbGFpbiI6ICJEYXJrIHNwb3RzIHNwcmVhZGluZyBmYXN0IGFjcm9zcyB0aGUgZmllbGQgc3VnZ2VzdCBMYXRlIEJsaWdodC4iIH0sCiAgICB7ICJpZCI6ICJSMjEiLCAiaWYiOiBbImNyb3A6dG9tYXRvIiwgIndhdGVyX3NvYWtlZCIsICJsZWFmX3Nwb3RzX2RhcmsiXSwgInRoZW4iOiB7ICJkaWFnbm9zaXMiOiAibGF0ZV9ibGlnaHQiLCAiY2YiOiAwLjc1IH0sICJwcmlvcml0eSI6IDUsICJleHBsYWluIjogIlRvbWF0byBhbHNvIGdldHMgTGF0ZSBCbGlnaHQsIHNob3duIGJ5IHdhdGVyLXNvYWtlZCBkYXJrIGxlc2lvbnMuIiB9LAogICAgeyAiaWQiOiAiUjIyIiwgImlmIjogWyJjcm9wOnRvbWF0byIsICJ3aGl0ZV9tb2xkIl0sICJ0aGVuIjogeyAiZGlhZ25vc2lzIjogImxhdGVfYmxpZ2h0IiwgImNmIjogMC44MCB9LCAicHJpb3JpdHkiOiA1LCAiZXhwbGFpbiI6ICJXaGl0ZSBtb2xkIG9uIHRvbWF0byBsZWF2ZXMgcG9pbnRzIHRvIExhdGUgQmxpZ2h0LiIgfSwKICAgIHsgImlkIjogIlIyMyIsICJpZiI6IFsiY3JvcDpwb3RhdG8iLCAibGVhZl93aWx0aW5nIiwgInN0ZW1fcm90Il0sICJub3QiOiBbImxlYWZfc3BvdHNfZGFyayJdLCAidGhlbiI6IHsgImRpYWdub3NpcyI6ICJiYWN0ZXJpYWxfd2lsdCIsICJjZiI6IDAuNjAgfSwgInByaW9yaXR5IjogMywgImV4cGxhaW4iOiAiV2lsdGluZyB3aXRoIHN0ZW0gcm90IGFuZCBubyBsZWFmIGxlc2lvbnMgc3VnZ2VzdHMgQmFjdGVyaWFsIFdpbHQuIiB9LAogICAgeyAiaWQiOiAiUjI0IiwgImlmIjogWyJjcm9wOnRvbWF0byIsICJsZWFmX3dpbHRpbmciXSwgIm5vdCI6IFsibGVhZl95ZWxsb3dpbmciLCAibGVhZl9zcG90c19kYXJrIl0sICJ0aGVuIjogeyAiZGlhZ25vc2lzIjogImJhY3RlcmlhbF93aWx0IiwgImNmIjogMC42MCB9LCAicHJpb3JpdHkiOiAzLCAiZXhwbGFpbiI6ICJTdWRkZW4gd2lsdGluZyB3aXRob3V0IHllbGxvd2luZyBvciBzcG90cyBzdWdnZXN0cyBCYWN0ZXJpYWwgV2lsdC4iIH0sCgogICAgeyAiaWQiOiAiUjI1IiwgImlmIjogWyJjcm9wOmJlYW5zIiwgImxlYWZfc3BvdHNfZGFyayIsICJsZWFmX3llbGxvd2luZyJdLCAidGhlbiI6IHsgImRpYWdub3NpcyI6ICJiZWFuX2xlYWZfc3BvdCIsICJjZiI6IDAuNTAgfSwgInByaW9yaXR5IjogMiwgImV4cGxhaW4iOiAiU3BvdHMgd2l0aCB5ZWxsb3dpbmcgb24gYmVhbnMgc3VnZ2VzdCBhIGxlYWYgc3BvdCBkaXNlYXNlLiIgfSwKICAgIHsgImlkIjogIlIyNiIsICJpZiI6IFsiY3JvcDpiZWFucyIsICJsZWFmX2hvbGVzIiwgImxhcnZhZV9wcmVzZW50Il0sICJ0aGVuIjogeyAiZGlhZ25vc2lzIjogImJlYW5fcGVzdF9kYW1hZ2UiLCAiY2YiOiAwLjU1IH0sICJwcmlvcml0eSI6IDIsICJleHBsYWluIjogIkhvbGVzIHdpdGggcGVzdHMgb24gYmVhbnMgc3VnZ2VzdCBpbnNlY3QgZGFtYWdlLiIgfSwKCiAgICB7ICJpZCI6ICJTMDEiLCAidHlwZSI6ICJzYWZldHkiLCAiaWYiOiBbImRpYWdub3NpczptbG4iXSwgInRoZW4iOiB7ICJhY3Rpb24iOiAiYmxvY2tfcGVzdGljaWRlIiwgIm1lc3NhZ2UiOiAiTm8gc3ByYXkgY3VyZXMgYSB2aXJ1cy4gRG8gbm90IGFwcGx5IHBlc3RpY2lkZXMgZm9yIE1MTi4gVXByb290IGluZmVjdGVkIHBsYW50cywgdXNlIGNlcnRpZmllZCBzZWVkIGFuZCByb3RhdGUgY3JvcHMuIiB9LCAicHJpb3JpdHkiOiAxMDAsICJleHBsYWluIjogIkludGVybG9jazogcGVzdGljaWRlcyBjYW5ub3QgdHJlYXQgYSB2aXJhbCBkaXNlYXNlLCBzbyBjaGVtaWNhbCBhZHZpY2UgaXMgYmxvY2tlZC4iIH0sCiAgICB7ICJpZCI6ICJTMDIiLCAidHlwZSI6ICJzYWZldHkiLCAiaWYiOiBbImFkdmljZTpjaGVtaWNhbCJdLCAidGhlbiI6IHsgImFjdGlvbiI6ICJhcHBlbmRfd2FybmluZyIsICJtZXNzYWdlIjogIlVzZSBvbmx5IFBDUEItcmVnaXN0ZXJlZCBwcm9kdWN0cy4gRm9sbG93IHRoZSBsYWJlbCByYXRlLCB3ZWFyIHByb3RlY3RpdmUgY2xvdGhpbmcsIGFuZCByZXNwZWN0IHRoZSBwcmUtaGFydmVzdCBpbnRlcnZhbCBiZWZvcmUgcGlja2luZy4iIH0sICJwcmlvcml0eSI6IDEwMCwgImV4cGxhaW4iOiAiSW50ZXJsb2NrOiBldmVyeSBjaGVtaWNhbCByZWNvbW1lbmRhdGlvbiBjYXJyaWVzIGxhYmVsLCBQUEUgYW5kIHByZS1oYXJ2ZXN0IGludGVydmFsIHdhcm5pbmdzLiIgfSwKICAgIHsgImlkIjogIlMwMyIsICJ0eXBlIjogInNhZmV0eSIsICJpZiI6IFsiY3JvcF90aWVyOjMiXSwgInRoZW4iOiB7ICJhY3Rpb24iOiAicmVmZXIiLCAibWVzc2FnZSI6ICJJIHJlY29nbmlzZSB0aGlzIGNyb3AgYnV0IGhhdmUgbm8gZGlhZ25vc3RpYyBydWxlcyBmb3IgaXQgeWV0LiBQbGVhc2UgY29udGFjdCB5b3VyIG5lYXJlc3QgS0FMUk8gb3IgY291bnR5IGFncmljdWx0dXJhbCBleHRlbnNpb24gb2ZmaWNlci4iIH0sICJwcmlvcml0eSI6IDEwMCwgImV4cGxhaW4iOiAiSW50ZXJsb2NrOiBubyBkaWFnbm9zaXMgaXMgYXR0ZW1wdGVkIGZvciB1bnN1cHBvcnRlZCBjcm9wcy4iIH0sCiAgICB7ICJpZCI6ICJTMDQiLCAidHlwZSI6ICJzYWZldHkiLCAiaWYiOiBbInRvcF9jZjpiZWxvd190aHJlc2hvbGQiXSwgInRoZW4iOiB7ICJhY3Rpb24iOiAiYXNrX21vcmVfYW5kX2Jsb2NrX3Blc3RpY2lkZSIsICJtZXNzYWdlIjogIkkgYW0gbm90IGNvbmZpZGVudCB5ZXQuIFBsZWFzZSBkZXNjcmliZSBtb3JlIHN5bXB0b21zIChsZWF2ZXMsIHN0ZW0sIHJvb3RzLCBmcnVpdCwgcGVzdHMpLiBObyBjaGVtaWNhbCBhZHZpY2UgdW50aWwgdGhlIGNhdXNlIGlzIGNsZWFyZXIuIiB9LCAicHJpb3JpdHkiOiA5MCwgImV4cGxhaW4iOiAiSW50ZXJsb2NrOiBsb3ctY29uZmlkZW5jZSBkaWFnbm9zZXMgbXVzdCBub3QgbGVhZCB0byBwZXN0aWNpZGUgYWR2aWNlLiIgfSwKICAgIHsgImlkIjogIlMwNSIsICJ0eXBlIjogInNhZmV0eSIsICJpZiI6IFsiY3JvcDp1bmtub3duIiwgInN5bXB0b21zOnByZXNlbnQiXSwgInRoZW4iOiB7ICJhY3Rpb24iOiAiYXNrX2Nyb3AiLCAibWVzc2FnZSI6ICJXaGljaCBjcm9wIGlzIGFmZmVjdGVkPyAobWFpemUsIGNvZmZlZSwgcG90YXRvLCB0b21hdG8sIGJlYW5zLi4uKSIgfSwgInByaW9yaXR5IjogODAsICJleHBsYWluIjogIlNsb3QgZmlsbGluZzogYSBjcm9wIGlzIG5lZWRlZCBiZWZvcmUgYW55IHJ1bGUgY2FuIGZpcmUuIiB9LAogICAgeyAiaWQiOiAiUzA2IiwgInR5cGUiOiAic2FmZXR5IiwgImlmIjogWyJjcm9wOmFueSIsICJzeW1wdG9tczpub25lIl0sICJ0aGVuIjogeyAiYWN0aW9uIjogImFza19zeW1wdG9tcyIsICJtZXNzYWdlIjogIldoYXQgYXJlIHlvdSBzZWVpbmcgb24gdGhlIHBsYW50PyBEZXNjcmliZSB0aGUgbGVhdmVzLCBzdGVtLCByb290cyBvciBmcnVpdC4iIH0sICJwcmlvcml0eSI6IDgwLCAiZXhwbGFpbiI6ICJTbG90IGZpbGxpbmc6IHN5bXB0b21zIGFyZSBuZWVkZWQgYmVmb3JlIGFueSBydWxlIGNhbiBmaXJlLiIgfQogIF0KfQo=").then((r) => r.json())
+]);
+var nlp = new NLPEngine(lexicon);
+var inference = new InferenceEngine(kb, lexicon);
+var scene = document.querySelector("a-scene");
+function run(text) {
+  if (!text.trim()) return;
+  const parsed = nlp.analyze(text);
+  const result = inference.infer(parsed);
+  console.log("NLP:", parsed, "RESULT:", result);
+  scene.emit("advisor-result", { parsed, result });
+}
+window.runAdvisor = run;
+var PRESETS = [
+  "Majani ya mahindi yanakuwa yellow na yana vidudu ndani",
+  "maize dead heart streaks and stunted",
+  "kahawa yangu matunda yana madoa meusi na yanaanguka",
+  "nyanya majani yana madoa meusi majimaji na ukungu mweupe",
+  "viazi vinaoza na majani yana madoa meusi, ukungu mweupe chini",
+  "mango tree has black spots"
+];
+var input = document.getElementById("q");
+document.getElementById("go").onclick = () => run(input.value);
+input.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") run(input.value);
+});
+var box = document.getElementById("presets");
+PRESETS.forEach((p, i) => {
+  const b = document.createElement("button");
+  b.textContent = `Example ${i + 1}`;
+  b.title = p;
+  b.onclick = () => {
+    input.value = p;
+    run(p);
+  };
+  box.appendChild(b);
+});
+if (scene.hasLoaded) run(PRESETS[0]);
+else scene.addEventListener("loaded", () => run(PRESETS[0]));
+
+</script>
+  <style>
+    #ui { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; padding: 10px; background: rgba(11,29,23,.92); font-family: system-ui, sans-serif; }
+    #row { display: flex; gap: 8px; }
+    #q { flex: 1; padding: 10px; border-radius: 8px; border: 1px solid #2d6a4f; background: #10261d; color: #e8fff0; font-size: 15px; }
+    button { padding: 8px 12px; border: 0; border-radius: 8px; background: #2d6a4f; color: #fff; cursor: pointer; }
+    #presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    #presets button { background: #1b4332; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <a-scene advisor-bridge background="color: #0e1a14">
+    <a-light type="ambient" color="#cfe8d8" intensity="0.8"></a-light>
+    <a-light type="directional" position="1 4 2" intensity="0.8"></a-light>
+    <a-plane rotation="-90 0 0" width="24" height="24" color="#1c2b22"></a-plane>
+
+    <!-- 3D crop specimen: rebuilt from NLP/inference output -->
+    <a-entity id="specimen" crop-specimen position="0 0 -2"></a-entity>
+
+    <!-- alert beacon between the plant and the board: grey = none, yellow = low, amber = medium, red = high -->
+    <a-sphere id="beacon" radius="0.22" position="0 2.75 -2" color="#9e9e9e"></a-sphere>
+    <a-text value="ALERT LEVEL" align="center" position="0 3.1 -2" width="2.4" color="#9ccfae"></a-text>
+
+    <!-- floating XAI panels: w/h = size, wrap = characters per line (lower wrap = bigger text) -->
+    <a-entity id="p-nlp" text-panel="title: NLP PIPELINE - TOKENS AND NER; body: Waiting for input...; w: 3.8; h: 3.6; wrap: 34" position="-4.3 2.6 -2.4" rotation="0 30 0"></a-entity>
+    <a-entity id="p-trace" text-panel="title: INFERENCE TRACE - FIRED RULES; body: Waiting for input...; w: 3.8; h: 3.6; wrap: 34" position="4.3 2.6 -2.4" rotation="0 -30 0"></a-entity>
+    <!-- board sits high enough (bottom edge y=3.2) that the plant never blocks it -->
+    <a-entity id="p-board" text-panel="title: DIAGNOSIS AND TREATMENT BOARD; body: Waiting for input...; w: 4.8; h: 3.0; wrap: 46" position="0 4.7 -3.8"></a-entity>
+    <a-entity id="p-input" text-panel="title: INPUT CONSOLE; body: > (type below); w: 3.6; h: 1.0; wrap: 34" position="0 0.5 0.9" rotation="-55 0 0"></a-entity>
+
+    <a-entity camera="fov: 80" look-controls wasd-controls position="0 2.2 3.8"></a-entity>
+  </a-scene>
+
+  <div id="ui">
+    <div id="row">
+      <input id="q" placeholder="Describe the crop problem in English, Kiswahili or Sheng..." autocomplete="off">
+      <button id="go">Analyze</button>
+    </div>
+    <div id="presets"></div>
+  </div>
+</body>
+</html>
